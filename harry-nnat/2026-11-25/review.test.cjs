@@ -24,7 +24,7 @@ function open(t, saved = [], selectedTest = 1, fetcher) {
     dom.window.fetch = fetcher;
     dom.window.AbortSignal = AbortSignal;
   }
-  for (const script of ['questions.js', '../sync.js', 'online.js', 'explanations.js', 'review.js']) dom.window.eval(read(script));
+  for (const script of ['questions.js', '../sync.js', 'online.js', 'explanations.js', 'visuals.js', 'review.js']) dom.window.eval(read(script));
   return {
     window: dom.window,
     saved: () => Object.entries(localStorage),
@@ -329,4 +329,42 @@ test('explanations are available for every question and appear only after a firs
   const reopened = open(t, page.saved());
   assert.equal(reopened.card(first).querySelector('.mock-explanation').hidden, false);
   assert.equal(document.querySelectorAll('.mock-explanation:not([hidden])').length, 2);
+});
+
+test('illustrated explanations show actual misses next to the correct choice', async t => {
+  const id = 'test-01-q19';
+  const saved = [[answerKey(id), JSON.stringify({ selected: 'D', attempts: ['C', 'D'], reviewed: false })]];
+  const page = open(t, saved);
+  const details = page.card(id).querySelector('.mock-explanation');
+  assert.equal(details.hidden, false);
+  assert.equal(details.open, false);
+  assert.equal(details.querySelectorAll('.mock-visual-step').length, 0);
+  const expanded = new Promise(resolve => details.addEventListener('toggle', resolve, { once: true }));
+  details.open = true;
+  await expanded;
+  const question = page.window.ZOZECK_MOCK_REVIEW[id];
+  assert.equal(details.querySelectorAll('.mock-visual-step').length, 2);
+  assert.ok(details.querySelectorAll('.mock-visual-mark').length >= 5);
+  assert.deepEqual(
+    [...details.querySelectorAll('.mock-visual-comparison strong')].map(label => label.textContent),
+    ['First try · C', 'Second try · D', 'Correct choice · E'],
+  );
+  assert.equal(details.querySelector('.is-answer img').src, question.choices[4].src);
+  assert.equal(details.querySelector('.mock-visual-ask strong').textContent, 'Ask Harry');
+});
+
+test('a corrected retry stays in the illustrated review without repeating the answer image', async t => {
+  const id = 'test-02-q26';
+  const saved = [[answerKey(id), JSON.stringify({ selected: 'E', attempts: ['A', 'E'], reviewed: true })]];
+  const page = open(t, saved, 2);
+  page.click('[data-filter="first-wrong"]');
+  const details = page.card(id).querySelector('.mock-explanation');
+  const expanded = new Promise(resolve => details.addEventListener('toggle', resolve, { once: true }));
+  details.open = true;
+  await expanded;
+  assert.deepEqual(
+    [...details.querySelectorAll('.mock-visual-comparison strong')].map(label => label.textContent),
+    ['First try · A', 'Correct choice · E'],
+  );
+  assert.equal(details.querySelectorAll('.mock-visual-arrow').length, 2);
 });

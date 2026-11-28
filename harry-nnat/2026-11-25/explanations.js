@@ -89,7 +89,7 @@ window.ZOZECK_MOCK_EXPLANATIONS = {
   ],
   'test-02-q22': [
     'The bottom row already has trains with two wheels and four wheels. Choose a train with three wheels.',
-    'Match the train in the middle of the top row. It has a striped chimney, an outlined front, one window, and one long line on its side.',
+    'Use a striped chimney and an outlined front like the train in the middle of the top row. The two-window train is already at the start of the bottom row, so the missing train has one window and one line on its side.',
   ],
   'test-02-q23': [
     'The striped and solid shapes alternate like a checkerboard. The missing corner is striped.',

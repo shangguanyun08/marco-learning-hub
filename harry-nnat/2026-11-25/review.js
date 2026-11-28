@@ -268,12 +268,32 @@
     const explanation = article.querySelector('.mock-explanation');
     const explanationTitle = explanation.querySelector('summary');
     const steps = window.ZOZECK_MOCK_EXPLANATIONS?.[id] || [];
-    explanation.querySelector('.mock-explanation-answer').textContent = `Answer ${question.answer}`;
-    explanation.querySelector('ol').append(...steps.map(step => {
-      const item = document.createElement('li');
-      item.textContent = step;
-      return item;
-    }));
+    const visuals = window.NNATVisualExplanations;
+    const illustrated = visuals?.has(id);
+    const illustratedBody = explanation.querySelector('.mock-visual-explanation');
+    const writtenAnswer = explanation.querySelector('.mock-explanation-answer');
+    const writtenSteps = explanation.querySelector('ol');
+    if (illustrated) {
+      writtenAnswer.hidden = true;
+      writtenSteps.hidden = true;
+    } else {
+      writtenAnswer.textContent = `Answer ${question.answer}`;
+      writtenSteps.append(...steps.map(step => {
+        const item = document.createElement('li');
+        item.textContent = step;
+        return item;
+      }));
+    }
+    let illustratedAttempts = '';
+    function updateVisual() {
+      if (!illustrated || explanation.hidden || !explanation.open) return;
+      const attempts = practice.get(id).attempts;
+      const key = attempts.join('');
+      if (key === illustratedAttempts) return;
+      illustratedBody.replaceChildren(...visuals.build(id, question, attempts));
+      illustratedAttempts = key;
+    }
+    explanation.addEventListener('toggle', updateVisual);
     reviewed.addEventListener('change', () => {
       const state = practice.get(id);
       state.reviewed = reviewed.checked;
@@ -298,9 +318,10 @@
       const correct = last === question.answer;
       const done = isFinished(state.attempts, question.answer);
       const missedFirst = state.attempts.length > 0 && state.attempts[0] !== question.answer;
-      explanation.hidden = !missedFirst || !steps.length;
+      explanation.hidden = !missedFirst || (!illustrated && !steps.length);
       if (explanation.hidden) explanation.open = false;
       explanationTitle.textContent = done ? 'Show explanation' : 'Show explanation (reveals answer)';
+      updateVisual();
       for (const input of form.elements.choice) {
         input.checked = input.value === state.selected;
         const missed = state.attempts.includes(input.value) && input.value !== question.answer;
