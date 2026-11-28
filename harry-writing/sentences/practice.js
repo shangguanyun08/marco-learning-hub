@@ -44,10 +44,11 @@ function merge(items) {
 }
 function render() {
   const n = number(), versions = rows(n,'score'), first = versions[0];
-  byId('clues').textContent = prompts[n].join(separator);
-  byId('first').textContent = 'Independent first try · ' + (first ? scoreOf(first) : 'Awaiting score');
+  byId('first').hidden = !first;
+  byId('first').textContent = first ? 'Independent first try · ' + scoreOf(first) : '';
   const scores = prompts.map((_,i) => rows(i,'score')[0]).filter(Boolean).map(scoreOf).map(parseFloat).filter(Number.isFinite);
-  byId('overall').textContent = scores.length ? 'First-try average · ' + (scores.reduce((a,b)=>a+b,0)/scores.length).toFixed(1) + '/8 across ' + scores.length + ' prompts' : '10 prompts available';
+  byId('overall').hidden = !scores.length;
+  byId('overall').textContent = scores.length ? 'First-try average · ' + (scores.reduce((a,b)=>a+b,0)/scores.length).toFixed(1) + '/8 across ' + scores.length + ' prompts' : '';
   topic.disabled = draft.disabled = busy;
   byId('connect').hidden = ready;
   byId('score').textContent = first ? 'Score my assisted rewrite' : 'Score my first try';
@@ -65,7 +66,7 @@ function select() {
   draft.value = localStorage.getItem('sentence-draft-'+setKey+number()) ?? rows(number(),'score').at(-1)?.question.split('\nDraft:\n').slice(1).join('\nDraft:\n') ?? '';
   byId('exampleText').textContent = ''; statusLine.textContent = ''; render();
 }
-prompts.forEach((p,i) => topic.add(new Option((i+1)+'. '+p.join(separator),i)));
+prompts.forEach((p,i) => topic.add(new Option(p.join(separator),i)));
 topic.onchange = select;
 draft.oninput = () => localStorage.setItem('sentence-draft-'+setKey+number(),draft.value);
 byId('connect').onclick = () => {
