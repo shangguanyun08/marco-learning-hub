@@ -1,11 +1,25 @@
 'use strict';
-const prompts = [
+const previousSet = new URLSearchParams(location.search).get('set') === 'previous';
+const prompts = previousSet ? [
   ['Tom','Park','Found a lost dog'], ['Jack','Soccer field','Scored the winning goal'],
   ['Emma','Beach','Lost her favorite toy'], ['Ben','Forest','Heard a strange noise'],
   ['Lucy','Classroom','Forgot her homework'], ['Sam','Backyard','Discovered a baby bird'],
   ['Amy','Library','Found a mysterious book'], ['David','Pool','Helped a nervous swimmer'],
   ['Mia','Kitchen','Dropped the pancake'], ['Leo','Ice rink','Learned to stop']
+] : [
+  ["Lost dog","Under a tree","Bring it home"],
+  ["Soccer game","Final goal","Team celebrates"],
+  ["Sandcastle","Giant wave","Build again"],
+  ["Birthday party","Mystery box","New puppy"],
+  ["Missing homework","Worried student","Kind teacher"],
+  ["Camping trip","Strange noise","Little rabbit"],
+  ["Paper boat","Stuck in reeds","Long stick"],
+  ["Kite flying","Tangled string","Friend helps"],
+  ["Bike ride","Flat tire","Walk home"],
+  ["Ice rink","Wobbly start","First glide"]
 ];
+const separator = previousSet ? ' · ' : ' → ';
+const setKey = previousSet ? '' : 'clues-';
 const api = 'https://marco-round1-missed-mastery.alexsoton.chatgpt.site/api/shared/harry-writing';
 const storyId = 'harry-picture-own-v1';
 const sessionKey = 'harry-meaning-ai:connection-v1';
@@ -16,7 +30,7 @@ const cacheKey = 'harry-sentence-practice-history-v1';
 let turns = JSON.parse(localStorage.getItem(cacheKey) || '[]');
 let busy = false, ready = false;
 const number = () => Number(topic.value);
-const tag = (n, type) => prefix + n + ' ' + type + ']';
+const tag = (n, type) => prefix + setKey + n + ' ' + type + ']';
 const rows = (n,type) => turns.filter(row => row.question.startsWith(tag(n,type)));
 const scoreOf = row => {
   const match = row.reply.match(/(?:^|\n)[^\n\d]{0,24}([0-7](?:\.\d)?|8(?:\.0)?)\s*\/\s*8\b/i);
@@ -30,7 +44,7 @@ function merge(items) {
 }
 function render() {
   const n = number(), versions = rows(n,'score'), first = versions[0];
-  byId('clues').textContent = prompts[n].join(' · ');
+  byId('clues').textContent = prompts[n].join(separator);
   byId('first').textContent = 'Independent first try · ' + (first ? scoreOf(first) : 'Awaiting score');
   const scores = prompts.map((_,i) => rows(i,'score')[0]).filter(Boolean).map(scoreOf).map(parseFloat).filter(Number.isFinite);
   byId('overall').textContent = scores.length ? 'First-try average · ' + (scores.reduce((a,b)=>a+b,0)/scores.length).toFixed(1) + '/8 across ' + scores.length + ' prompts' : '10 prompts available';
@@ -48,12 +62,12 @@ function render() {
   });
 }
 function select() {
-  draft.value = localStorage.getItem('sentence-draft-'+number()) ?? rows(number(),'score').at(-1)?.question.split('\nDraft:\n').slice(1).join('\nDraft:\n') ?? '';
+  draft.value = localStorage.getItem('sentence-draft-'+setKey+number()) ?? rows(number(),'score').at(-1)?.question.split('\nDraft:\n').slice(1).join('\nDraft:\n') ?? '';
   byId('exampleText').textContent = ''; statusLine.textContent = ''; render();
 }
-prompts.forEach((p,i) => topic.add(new Option((i+1)+'. '+p.join(' · '),i)));
+prompts.forEach((p,i) => topic.add(new Option((i+1)+'. '+p.join(separator),i)));
 topic.onchange = select;
-draft.oninput = () => localStorage.setItem('sentence-draft-'+number(),draft.value);
+draft.oninput = () => localStorage.setItem('sentence-draft-'+setKey+number(),draft.value);
 byId('connect').onclick = () => {
   sessionStorage.setItem('sentence-return',topic.value);
   location.assign('../picture-prompts/?topic=own&connectSentences=1');
@@ -76,7 +90,7 @@ async function submit(type) {
   const question=tag(n,type)+' '+rubric+instruction+' Prompt: '+prompts[n].join(' / ')+'\nDraft:\n'+text;
   const existing=rows(n,type).find(row=>row.question===question);
   if(existing){byId('exampleText').textContent=existing.reply;return;}
-  const key='sentence-pending-'+n+'-'+type;
+  const key='sentence-pending-'+setKey+n+'-'+type;
   let pending=JSON.parse(localStorage.getItem(key)||'null');
   if(pending?.question!==question)pending={requestId:crypto.randomUUID(),question,paragraphs:[text,'',''],topicTitle:prompts[n].join(' / ')};
   localStorage.setItem(key,JSON.stringify(pending));busy=true;render();statusLine.textContent='Reading your sentences…';
@@ -84,6 +98,8 @@ async function submit(type) {
   catch(e){statusLine.textContent=e.message;}finally{busy=false;render();}
 }
 byId('score').onclick=()=>submit('score'); byId('example').onclick=()=>submit('example');
+const archive = byId('previous');
+if (archive && previousSet) { archive.textContent = 'Open story clues'; archive.href = './'; }
 const savedTopic=sessionStorage.getItem('sentence-return');
 if(savedTopic!==null){topic.value=savedTopic;sessionStorage.removeItem('sentence-return');}
 select();
