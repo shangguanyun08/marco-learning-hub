@@ -218,7 +218,7 @@
     const query = new URLSearchParams(location.hash.split('&').slice(1).join('&'));
     const token = query.get('ai_session'), pairing = query.get('ai_state');
     history.replaceState(null, '', location.pathname + location.search + '#part-' + selected);
-    if (token && pairing && pairing === read(PAIRING, sessionStorage)) { write(SESSION, token); remove(PAIRING, sessionStorage); }
+    if (token && pairing && pairing === read(PAIRING, sessionStorage)) { write(SESSION, token); remove(PAIRING, sessionStorage); if (sessionStorage.getItem('sentence-return') !== null) { location.replace('../sentences/'); return; } }
     else error('The connection could not be confirmed. Please connect again.');
   }
   async function request(action, body) {
@@ -524,6 +524,7 @@
     feedbackSelection = null;
     cache(); error(); render(); void saveDrafts();
   });
+  if (new URLSearchParams(location.search).get('connectSentences') === '1' && sessionStorage.getItem('sentence-return') !== null) $('connect').click();
   async function check(kind) {
     if (isPicture || busy || composing) return;
     captureEditor();
@@ -673,8 +674,9 @@
     }
 
     function merge(turns) {
+      state.chats = state.chats.filter(turn => !turn.question.startsWith('[Sentence Practice v1 '));
       const records = new Map(state.chats.map(turn => [turn.id, turn]));
-      for (const turn of turns) records.set(turn.id, turn);
+      for (const turn of turns) if (!turn.question.startsWith('[Sentence Practice v1 ')) records.set(turn.id, turn);
       state.chats = Array.from(records.values()).sort((a, b) => a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id));
       if (state.chatPending && records.has(state.chatPending.requestId)) {
         if (state.chatDraft.trim() === state.chatPending.question) {
