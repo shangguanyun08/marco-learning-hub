@@ -9,7 +9,7 @@ const html = fs.readFileSync(path.join(base, 'index.html'), 'utf8');
 const script = fs.readFileSync(path.join(base, 'practice.js'), 'utf8');
 const text = 'tom saw a dog it hid under a tree. He called it. The dog followed him home.';
 const example = 'Tom saw a dog under a tree.\nThe dog looked cold.\nTom called to it gently.\nThe dog followed him home.';
-const reply = 'Score: 4.7/8\nLanguage use:\n- “tom saw a dog it hid” — put a period after “dog”.\n- Try “invented phrase” instead.\n- A third suggestion that should not show.\n6/8 example:\n' + example + '\n8/8 example:\nA separate model that should not show.';
+const reply = 'Score: 4.2 / 5\nLanguage use:\n- “tom saw a dog it hid” — put a period after “dog”.\n- Try “invented phrase” instead.\n- A third suggestion that should not show.\n5/5 example:\n' + example + '\n6/8 example:\nA separate model that should not show.';
 const legacy = { id: 'legacy', question: '[Sentence Practice v1 clues-0 score]\nDraft:\nOlder scored writing.', reply: 'Score: 5.5/8', created_at: '2026-11-28T19:00:00Z' };
 const older = { ...legacy, id: 'older', question: '[Sentence Practice v1 0 score]\nDraft:\nOlder prompt writing.' };
 const typed = 'My real working copy, not the graded draft.';
@@ -64,7 +64,7 @@ test('fresh round starts blank and keeps both old prompt sets and the local draf
   } finally { previous.close(); }
 });
 
-test('one grading request shows a decimal score, grounded highlights and only four 6/8 model sentences', async () => {
+test('one grading request shows a decimal score out of five and one highlighted language-use result with a 5/5 example', async () => {
   const t = boot();
   try {
     await settle();
@@ -74,14 +74,16 @@ test('one grading request shows a decimal score, grounded highlights and only fo
     t.byId('score').click();
     await settle();
     assert.equal(t.calls.length, 1);
-    assert.match(t.calls[0].question, /language use only/);
-    assert.match(t.calls[0].question, /6\/8 example:/);
+    assert.match(t.calls[0].question, /Grade only Grade 3 language use/);
+    assert.match(t.calls[0].question, /Score: X\.X\/5/);
+    assert.match(t.calls[0].question, /5\/5 example:/);
+    assert.equal(t.byId('score').textContent, 'AI grading & 5/5 example');
     assert.ok(t.calls[0].question.length < 1000);
-    assert.equal(t.byId('score-value').textContent, '4.7/8');
+    assert.equal(t.byId('score-value').textContent, '4.2/5');
     assert.equal(t.byId('language-list').children.length, 2);
     assert.deepEqual(Array.from(t.byId('feedback').querySelectorAll('mark'), item => item.textContent), ['“tom saw a dog it hid”', '“dog”']);
     assert.equal(t.byId('example-text').textContent, example);
-    assert.doesNotMatch(t.byId('feedback').textContent, /8\/8 example|separate model|third suggestion/);
+    assert.doesNotMatch(t.byId('feedback').textContent, /\d\/8 example|separate model|third suggestion/);
     assert.equal(t.byId('draft').value, text);
     assert.equal(t.w.localStorage.getItem(freshDraft), text);
     t.byId('score').click();
@@ -101,7 +103,7 @@ test('one grading request shows a decimal score, grounded highlights and only fo
 test('late online scores never replace a current draft typed during loading', async () => {
   let finish;
   const work = new Promise(resolve => { finish = resolve; });
-  const online = { ...legacy, id: 'new', question: '[Sentence Practice v2 0 grade]\nDraft:\nOlder online text.', reply };
+  const online = { ...legacy, id: 'new', question: '[Sentence Practice v3 0 grade]\nDraft:\nOlder online text.', reply };
   const t = boot({ work: () => work });
   try {
     t.edit(typed);
@@ -111,6 +113,33 @@ test('late online scores never replace a current draft typed during loading', as
     assert.equal(t.w.localStorage.getItem(freshDraft), typed);
     assert.equal(t.byId('feedback').hidden, true);
     assert.match(t.byId('history-list').textContent, /Older online text/);
+  } finally { t.close(); }
+});
+
+test('earlier eight-point attempts keep their scores and drafts while the same draft can get a five-point grade', async () => {
+  const eightPoint = {
+    ...legacy,
+    id: 'eight-point',
+    question: '[Sentence Practice v2 0 grade]\nDraft:\n' + text,
+    reply: 'Score: 6.1/8\nLanguage use:\n- “dog” — add a period.\n6/8 example:\n' + example,
+  };
+  const perfectReply = 'Score: 5/5\nLanguage use:\n- The sentences are clear.\nDevelopment:\n- Add an adventure.\n5/5 example:\n' + example;
+  const t = boot({
+    storage: { 'harry-sentence-practice-v2:history': JSON.stringify([eightPoint]) },
+    respond: body => response({ turn: { id: body.requestId, question: body.question, reply: perfectReply, created_at: '2026-11-29T19:00:00Z' } }),
+  });
+  try {
+    await settle();
+    assert.equal(t.byId('draft').value, text);
+    assert.equal(t.byId('feedback').hidden, true);
+    assert.match(t.byId('history-list').textContent, /6\.1\/8/);
+    t.byId('score').click();
+    await settle();
+    assert.equal(t.calls.length, 1);
+    assert.equal(t.byId('score-value').textContent, '5.0/5');
+    assert.equal(t.byId('example-text').textContent, example);
+    assert.equal(t.byId('language-list').textContent, 'The sentences are clear.');
+    assert.match(t.byId('history-list').textContent, /6\.1\/8/);
   } finally { t.close(); }
 });
 
