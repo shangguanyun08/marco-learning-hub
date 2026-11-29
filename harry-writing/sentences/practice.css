@@ -1,0 +1,22 @@
+.sentence-page{max-width:800px}
+.sentence-page .hero{padding-bottom:18px}
+.sentence-page .hero p{margin:4px 0 0;color:var(--muted)}
+.sentence-page .editor{padding:20px 24px}
+.sentence-page select{display:block;width:100%;min-height:44px;margin:0 0 16px;padding:7px 10px;border:1px solid #9bb8b0;border-radius:8px;background:#fff;color:var(--ink);font:inherit}
+.sentence-page textarea{margin-top:6px;min-height:0;padding:10px 12px;font-size:17px}
+.sentence-page .actions{margin:12px 0 0;gap:8px}
+.sentence-page .primary{padding:9px 14px}
+.sentence-page .feedback{margin:14px 0 0;background:#eff5eb;padding:14px 16px}
+.score-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:7px}
+.score-heading h2,.sentence-page .feedback h3{font-size:16px;margin:0}
+.sentence-page .score-heading strong{font-size:29px;line-height:1;color:#174f45;white-space:nowrap}
+.sentence-page .feedback .next-steps{margin:4px 0 0}
+.sentence-page .feedback mark{background:#ffdf8c;color:var(--ink);padding:0 2px;border-radius:3px;box-decoration-break:clone;-webkit-box-decoration-break:clone}
+#example{border-top:1px solid #c7d8c8;margin-top:12px;padding-top:10px}
+#example p{margin:4px 0 0;white-space:pre-line;overflow-wrap:anywhere}
+.sentence-page #status{margin:8px 0 0;font-size:13px}
+.sentence-page #history{margin-top:14px;padding-top:10px}
+.sentence-page #history-list details{margin:6px 0 0;padding:6px 0 0;border:0}
+.sentence-page #history-list p{white-space:pre-wrap}
+.sentence-links{display:flex;flex-wrap:wrap;gap:14px;margin:10px 0 0;font-size:13px}
+@media(max-width:500px){.sentence-page .editor{padding:15px 14px}.sentence-page .topbar{margin-bottom:16px}}
