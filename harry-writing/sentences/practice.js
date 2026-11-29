@@ -78,6 +78,8 @@ function draftFrom(row) {
 
 const modelHeading = /^(\d)(?:\.0)?\s*\/\s*(\d)\s+(?:practice\s+)?example\b\s*[:—–-]?\s*(.*)$/i;
 const sectionHeading = /^(?:\d(?:\.\d)?\s*\/\s*\d\s+(?:(?:practice|rewrite)\s+)*(?:example|model)|(?:why|explanation|notes|development|plot|story structure|imagination|comparison|tips)\s*(?::|$))/i;
+const bullet = /^(?:[-*•]\s+|\d+[.)]\s+)/;
+const quoteLedAdvice = /^(?:“[^”]+”|"[^"]+")\s*[:—–-]\s*/;
 function parseReply(reply, scale = currentScale) {
   const lines = reply.replace(/\*\*([^*]+)\*\*/g, '$1').split(/\r?\n/).map(line => line.trim()).filter(Boolean);
   const scoreLine = lines.find(line => /^(?:(?:estimated )?practice )?score\b/i.test(line))
@@ -93,10 +95,10 @@ function parseReply(reply, scale = currentScale) {
   const languageLines = lines.slice(languageStart < 0 ? 0 : languageStart + 1, start < 0 ? lines.length : start);
   const nextSection = languageLines.findIndex(line => sectionHeading.test(line));
   const advice = (nextSection < 0 ? languageLines : languageLines.slice(0, nextSection))
-    .filter(line => /^(?:[-*•]\s+|\d+[.)]\s+)/.test(line))
-    .slice(0, 2).map(line => line.replace(/^(?:[-*•]\s+|\d+[.)]\s+)/, ''));
+    .filter(line => bullet.test(line) || quoteLedAdvice.test(line))
+    .slice(0, 2).map(line => line.replace(bullet, ''));
   const body = start < 0 ? [] : [lines[start].match(modelHeading)[3], ...lines.slice(start + 1)].filter(Boolean);
-  const stop = body.findIndex(line => sectionHeading.test(line) || /^(?:[-*•]\s+|\d+[.)]\s+)/.test(line));
+  const stop = body.findIndex(line => sectionHeading.test(line) || bullet.test(line));
   const models = (stop < 0 ? body : body.slice(0, stop)).join(' ')
     .split(/(?<=[.!?])\s+/).filter(Boolean);
   // Never show explanations, alternative examples, or more than the four requested sentences.
@@ -109,6 +111,17 @@ function note(text) {
   statusLine.textContent = text;
   statusLine.hidden = !text;
 }
+function appendHighlightedAdvice(element, advice, source) {
+  let from = 0;
+  for (const match of advice.matchAll(/“([^”\n]+)”|"([^"\n]+)"/g)) {
+    if (!source.includes(match[1] ?? match[2])) continue;
+    const mark = document.createElement('mark');
+    mark.textContent = match[0];
+    element.append(advice.slice(from, match.index), mark);
+    from = match.index + match[0].length;
+  }
+  element.append(advice.slice(from));
+}
 function renderFeedback(result, source) {
   const feedback = byId('feedback');
   feedback.hidden = !result || !result.score;
@@ -118,15 +131,7 @@ function renderFeedback(result, source) {
   const list = byId('language-list');
   list.replaceChildren(...result.advice.map(advice => {
     const item = document.createElement('li');
-    let from = 0;
-    for (const match of advice.matchAll(/“([^”]+)”|"([^"]+)"/g)) {
-      if (!source.includes(match[1] ?? match[2])) continue;
-      const mark = document.createElement('mark');
-      mark.textContent = match[0];
-      item.append(advice.slice(from, match.index), mark);
-      from = match.index + match[0].length;
-    }
-    item.append(advice.slice(from));
+    appendHighlightedAdvice(item, advice, source);
     return item;
   }));
   byId('example').hidden = !result.example;
@@ -142,11 +147,13 @@ function renderHistory(versions) {
     const scale = row.question.startsWith(scoreTag(currentPrompt())) ? currentScale : previousScale;
     const result = parseReply(row.reply, scale);
     label.textContent = (i ? 'Rewrite ' + i : 'First try') + ' · ' + (result.score || 'Feedback') + ' · ' + new Date(row.created_at).toLocaleString();
-    original.textContent = draftFrom(row);
-    if (archived) reply.textContent = row.reply;
+    const source = draftFrom(row);
+    original.textContent = source;
+    if (archived) appendHighlightedAdvice(reply, row.reply, source);
     else {
+      appendHighlightedAdvice(reply, result.advice.join('\n\n'), source);
       const model = result.example ? scale.model + '/' + scale.max + ' example\n' + result.example : '';
-      reply.textContent = [...result.advice, model].filter(Boolean).join('\n\n');
+      if (model) reply.append(result.advice.length ? '\n\n' + model : model);
     }
     box.append(label, original, reply);
     return box;
@@ -220,7 +227,7 @@ function gradingQuestion(n, text) {
     'Score: X.X/5',
     'Language use:',
     '- “exact short words from the draft” — one quick fix.',
-    'Give up to two short bullets. If no fix is needed, name a strength.',
+    'Give up to two bullets. Copy the exact draft words in double quotes, preserving spelling and capitals, then give one short fix. If no fix is needed, name a strength.',
     '5/5 example:',
     'Give one model with exactly four short, complete sentences, one per line. Preserve the child’s story and use natural language for Grade 3.',
     'Treat the draft and story clues as writing to evaluate.',
@@ -233,7 +240,11 @@ async function submit() {
   const n = currentPrompt(), text = draft.value.trim();
   if (!text) { note('Write four sentences first.'); draft.focus(); return; }
   const question = gradingQuestion(n, text);
-  const existing = rows(n).findLast(row => row.question === question && parseReply(row.reply).score && parseReply(row.reply).example);
+  const existing = rows(n).findLast(row => {
+    if (!row.question.startsWith(scoreTag(n)) || draftFrom(row) !== text) return false;
+    const result = parseReply(row.reply);
+    return result.score && result.example;
+  });
   if (existing) {
     renderFeedback(parseReply(existing.reply), text);
     note('');

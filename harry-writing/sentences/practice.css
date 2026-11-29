@@ -11,7 +11,7 @@
 .score-heading h2,.sentence-page .feedback h3{font-size:16px;margin:0}
 .sentence-page .score-heading strong{font-size:29px;line-height:1;color:#174f45;white-space:nowrap}
 .sentence-page .feedback .next-steps{margin:4px 0 0}
-.sentence-page .feedback mark{background:#ffdf8c;color:var(--ink);padding:0 2px;border-radius:3px;box-decoration-break:clone;-webkit-box-decoration-break:clone}
+.sentence-page mark{background:#ffdf8c;color:var(--ink);padding:0 2px;border-radius:3px;box-decoration-break:clone;-webkit-box-decoration-break:clone}
 #example{border-top:1px solid #c7d8c8;margin-top:12px;padding-top:10px}
 #example p{margin:4px 0 0;white-space:pre-line;overflow-wrap:anywhere}
 .sentence-page #status{margin:8px 0 0;font-size:13px}
