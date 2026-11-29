@@ -331,26 +331,46 @@ test('explanations are available for every question and appear only after a firs
   assert.equal(document.querySelectorAll('.mock-explanation:not([hidden])').length, 2);
 });
 
-test('illustrated explanations show actual misses next to the correct choice', async t => {
+test('picture lessons step through the clues before fitting the answer and showing the actual misses', async t => {
   const id = 'test-01-q19';
   const saved = [[answerKey(id), JSON.stringify({ selected: 'D', attempts: ['C', 'D'], reviewed: false })]];
   const page = open(t, saved);
   const details = page.card(id).querySelector('.mock-explanation');
   assert.equal(details.hidden, false);
   assert.equal(details.open, false);
-  assert.equal(details.querySelectorAll('.mock-visual-step').length, 0);
+  assert.equal(details.querySelector('.mock-visual-lesson'), null);
   const expanded = new Promise(resolve => details.addEventListener('toggle', resolve, { once: true }));
   details.open = true;
   await expanded;
   const question = page.window.ZOZECK_MOCK_REVIEW[id];
-  assert.equal(details.querySelectorAll('.mock-visual-step').length, 2);
+  const step = () => details.querySelector('.mock-visual-count').textContent;
+  const next = details.querySelector('.mock-visual-buttons .primary');
+  const back = details.querySelector('.mock-visual-buttons button');
+  const comparison = details.querySelector('.mock-visual-tries');
+  assert.equal(step(), 'Step 1 of 3');
+  assert.equal(back.disabled, true);
   assert.ok(details.querySelectorAll('.mock-visual-mark').length >= 5);
+  assert.equal(comparison.hidden, true);
+  next.click();
+  assert.equal(step(), 'Step 2 of 3');
+  assert.match(details.querySelector('.mock-visual-title').textContent, /three red dots/);
+  assert.equal(details.querySelector('.mock-visual-slot'), null);
+  next.click();
+  assert.equal(step(), 'Step 3 of 3');
+  assert.equal(details.querySelector('.mock-visual-slot img').src, question.choices[4].src);
+  assert.equal(comparison.hidden, false);
+  assert.equal(comparison.open, false);
   assert.deepEqual(
     [...details.querySelectorAll('.mock-visual-comparison strong')].map(label => label.textContent),
     ['First try · C', 'Second try · D', 'Correct choice · E'],
   );
-  assert.equal(details.querySelector('.is-answer img').src, question.choices[4].src);
-  assert.equal(details.querySelector('.mock-visual-ask strong').textContent, 'Ask Harry');
+  back.click();
+  assert.equal(step(), 'Step 2 of 3');
+  assert.equal(comparison.hidden, true);
+  next.click();
+  next.click();
+  assert.equal(step(), 'Step 1 of 3');
+  assert.deepEqual(page.saved(), saved);
 });
 
 test('a corrected retry stays in the illustrated review without repeating the answer image', async t => {
@@ -362,9 +382,44 @@ test('a corrected retry stays in the illustrated review without repeating the an
   const expanded = new Promise(resolve => details.addEventListener('toggle', resolve, { once: true }));
   details.open = true;
   await expanded;
+  const next = details.querySelector('.mock-visual-buttons .primary');
+  const titles = () => details.querySelector('.mock-visual-title').textContent;
+  assert.equal(titles(), 'Hold one petal still');
+  next.click();
+  assert.equal(titles(), 'Move the blue petal');
+  assert.equal(details.querySelectorAll('.mock-flower-petal[data-color="teal"]').length, 3);
+  next.click();
+  assert.equal(titles(), 'Move the purple petal');
+  assert.equal(details.querySelectorAll('.mock-flower-petal[data-color="overlap"]').length, 1);
+  next.click();
+  assert.match(titles(), /Choice E fits/);
   assert.deepEqual(
     [...details.querySelectorAll('.mock-visual-comparison strong')].map(label => label.textContent),
     ['First try · A', 'Correct choice · E'],
   );
-  assert.equal(details.querySelectorAll('.mock-visual-arrow').length, 2);
+});
+
+test('every picture lesson has a readable page and a full answer placement for its diagram', t => {
+  const page = open(t);
+  const { ZOZECK_MOCK_REVIEW: questions, NNATVisualExplanations: visuals } = page.window;
+  const entries = Object.entries(questions).filter(([id]) => visuals.has(id));
+  assert.equal(entries.length, 18);
+  for (const [id, question] of entries) {
+    const [lesson] = visuals.build(id, question, ['ABCDE'.replace(question.answer, '')[0]]);
+    const next = lesson.querySelector('.mock-visual-buttons .primary');
+    const placement = () => lesson.querySelector('.mock-visual-slot');
+    let steps = 1;
+    while (!placement() && steps < 6) {
+      assert.ok(lesson.querySelector('.mock-visual-picture').firstElementChild, id);
+      assert.ok(lesson.querySelector('.mock-visual-note').textContent, id);
+      next.click();
+      steps++;
+    }
+    const slot = placement();
+    assert.ok(slot, id);
+    assert.equal(slot.querySelector('img').src, question.choices['ABCDE'.indexOf(question.answer)].src, id);
+    const pct = property => parseFloat(slot.style[property]);
+    assert.ok(pct('top') >= 0 && pct('top') + pct('height') <= 100.01, id);
+    assert.ok(pct('left') >= 0 && pct('left') + pct('width') <= 100.01, id);
+  }
 });
