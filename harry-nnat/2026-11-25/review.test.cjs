@@ -24,7 +24,7 @@ function open(t, saved = [], selectedTest = 1, fetcher) {
     dom.window.fetch = fetcher;
     dom.window.AbortSignal = AbortSignal;
   }
-  for (const script of ['questions.js', '../sync.js', 'online.js', 'explanations.js', 'visuals.js', 'review.js']) dom.window.eval(read(script));
+  for (const script of ['questions.js', 'test-04.js', '../sync.js', 'online.js', 'explanations.js', 'visuals.js', 'review.js']) dom.window.eval(read(script));
   return {
     window: dom.window,
     saved: () => Object.entries(localStorage),
@@ -387,9 +387,10 @@ test('a corrected retry stays in the illustrated review without repeating the an
 
 test('every picture lesson has a readable page and a full answer placement for its diagram', t => {
   const page = open(t);
-  const { ZOZECK_MOCK_REVIEW: questions, NNATVisualExplanations: visuals } = page.window;
+  const { ZOZECK_MOCK_REVIEW, NNATMockTest04, NNATVisualExplanations: visuals } = page.window;
+  const questions = { ...ZOZECK_MOCK_REVIEW, ...NNATMockTest04.questions };
   const entries = Object.entries(questions).filter(([id]) => visuals.has(id));
-  assert.equal(entries.length, 18);
+  assert.equal(entries.length, 28);
   for (const [id, question] of entries) {
     const [lesson] = visuals.build(id, question, ['ABCDE'.replace(question.answer, '')[0]]);
     const steps = [...lesson.querySelectorAll('.mock-visual-step')];
@@ -400,9 +401,54 @@ test('every picture lesson has a readable page and a full answer placement for i
     }
     const slot = steps.at(-1).querySelector('.mock-visual-slot');
     assert.ok(slot, id);
-    assert.equal(slot.querySelector('img').src, question.choices['ABCDE'.indexOf(question.answer)].src, id);
+    assert.equal(slot.querySelector('img').getAttribute('src'), question.choices['ABCDE'.indexOf(question.answer)].src, id);
     const pct = property => parseFloat(slot.style[property]);
     assert.ok(pct('top') >= 0 && pct('top') + pct('height') <= 100.01, id);
     assert.ok(pct('left') >= 0 && pct('left') + pct('width') <= 100.01, id);
   }
+});
+
+test('TEST-04 has ten illustrated puzzles with independent scores, retries, and online progress', async t => {
+  const service = sharedProgress();
+  const previous = { selected: 'C', attempts: ['C'], reviewed: false };
+  const page = open(t, [[answerKey('test-01-q3'), JSON.stringify(previous)]], 4, service.fetch);
+  const { document, NNATMockTest04 } = page.window;
+  const session = document.querySelector('[data-session="4"]');
+  const questionButtons = [...document.querySelectorAll('[data-test="4"] [data-question]')];
+  const expected = Array.from({ length: 10 }, (_, index) => `test-04-q${index + 1}`);
+  assert.deepEqual(questionButtons.map(button => button.dataset.question), expected);
+  assert.deepEqual(Object.keys(NNATMockTest04.questions), expected);
+  assert.deepEqual([...document.querySelectorAll('.mock-question')].map(card => card.id), expected);
+  assert.equal(session.getAttribute('aria-current'), 'page');
+  assert.equal(page.text('mock-progress'), '0 of 10 checked · 0 reviewed');
+  assert.match(document.querySelector('[data-session="1"]').textContent, /1 right · 0 wrong/);
+
+  const attempt = (id, choice) => {
+    page.click(`#${id} input[value="${choice}"]`);
+    page.click(`#${id} .mock-check`);
+  };
+  const retry = expected[0];
+  const missedBoth = expected[3];
+  attempt(retry, 'A');
+  assert.equal(questionButtons[0].dataset.result, 'first-wrong');
+  assert.match(page.card(retry).querySelector('summary').textContent, /reveals answer/);
+  attempt(retry, 'C');
+  assert.equal(questionButtons[0].dataset.result, 'corrected');
+  attempt(missedBoth, 'A');
+  attempt(missedBoth, 'B');
+  page.click('[data-filter="wrong-twice"]');
+  assert.deepEqual([...document.querySelectorAll('.mock-question:not([hidden])')].map(card => card.id), [missedBoth]);
+  page.click('[data-filter="all"]');
+  for (const id of expected.filter(id => id !== retry && id !== missedBoth)) {
+    attempt(id, NNATMockTest04.questions[id].answer);
+  }
+  assert.equal(session.classList.contains('is-complete'), true);
+  assert.match(session.textContent, /8 right · 2 wrong/);
+  assert.equal(session.querySelector('time').hidden, false);
+  await until(() => service.state().articles[bucket]?.length === 11);
+
+  const anotherDevice = open(t, [], 4, service.fetch);
+  await until(() => anotherDevice.text('mock-save-status') === 'Synced online');
+  assert.equal(anotherDevice.text('mock-progress'), '10 of 10 checked · 9 reviewed');
+  assert.match(anotherDevice.window.document.querySelector('[data-session="1"]').textContent, /1 right · 0 wrong/);
 });

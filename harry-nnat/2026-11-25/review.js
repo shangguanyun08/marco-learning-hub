@@ -2,7 +2,7 @@
   const reviewKey = 'harry-nnat-zozeck-review-2026-11-25:round-3';
   const questionKey = `${reviewKey}:question:`;
   const archiveKey = `${reviewKey}:online`;
-  const questions = window.ZOZECK_MOCK_REVIEW;
+  const questions = { ...window.ZOZECK_MOCK_REVIEW, ...window.NNATMockTest04.questions };
   const list = document.getElementById('mock-question-list');
   const template = document.getElementById('mock-question-template');
   const progress = document.getElementById('mock-progress');

@@ -1,6 +1,7 @@
 (() => {
   // Crops, outlines, and arrow endpoints use pixels in the original diagram.
   const guides = {
+    ...window.NNATMockTest04.guides,
     'test-01-q10': {
       steps: [
         { title: 'Put both pictures in one box.',
