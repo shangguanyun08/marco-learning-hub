@@ -1,10 +1,40 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="referrer" content="no-referrer"><title>Sentence Practice · Harry’s Daily Writing</title><link rel="stylesheet" href="../style.css"><style>
-main{max-width:880px;margin:auto;padding:20px}section,article,details{margin:16px 0;padding:16px;background:white;border:1px solid #d7dedb;border-radius:12px}select,textarea{width:100%;font:inherit;padding:10px;box-sizing:border-box}textarea{min-height:145px}#first{color:#075648;font-size:1.5rem}#history p,#exampleText{white-space:pre-wrap}button,a{touch-action:manipulation}button{margin:4px}#status{min-height:1.4em}button:disabled{opacity:.55}
-</style><script defer src="practice.js?v=compact-prompt"></script></head><body><main>
-<nav class="topbar"><a href="../practice/">← Harry’s Daily Writing</a><a href="../picture-prompts/">Picture Prompts</a></nav>
-<h1>Sentence Practice</h1>
-<select id="topic" aria-label="Story prompt" style="margin-bottom:1rem"></select>
-<label for="draft"><b>Your four sentences</b></label><textarea id="draft" maxlength="1000"></textarea><p>Check your punctuation. Read long sentences aloud. Listen for repeated sentence patterns.</p>
-<button id="score" class="primary">Score my first try</button><button id="example" class="quiet" disabled>Show example ratings &amp; model</button><button id="connect" class="quiet">Connect AI</button><p id="status" role="status"></p><p id="exampleText"></p>
-<strong id="first" hidden></strong><p id="overall" hidden></p><h2>Scored versions</h2><div id="history"></div><p><a id="previous" href="?set=previous">Earlier prompts and scores</a></p></main></body></html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Sentence Practice · Harry’s Daily Writing</title>
+  <link rel="stylesheet" href="../style.css">
+  <link rel="stylesheet" href="practice.css?v=20261129-fresh-round">
+  <script defer src="practice.js?v=20261129-fresh-round"></script>
+</head>
+<body>
+  <main class="shell sentence-page">
+    <nav class="topbar"><a href="../practice/">← Harry’s Daily Writing</a><a href="../picture-prompts/">Picture Prompts</a></nav>
+    <header class="hero"><h1>Sentence Practice</h1><p id="archive-label" hidden>Earlier attempts</p></header>
+    <section class="editor rewrite" aria-label="Sentence practice">
+      <label class="sr-only" for="topic">Story prompt</label>
+      <select id="topic"></select>
+      <label for="draft">Write four sentences</label>
+      <textarea id="draft" rows="4" maxlength="1000"></textarea>
+      <div class="actions">
+        <button id="score" type="button" class="primary" aria-controls="feedback" disabled>AI grading &amp; 6/8 example</button>
+        <button id="connect" type="button" class="quiet" hidden>Connect AI</button>
+      </div>
+      <p id="status" class="small" role="status" hidden></p>
+      <section id="feedback" class="feedback" aria-labelledby="feedback-title" aria-live="polite" hidden>
+        <header class="score-heading"><h2 id="feedback-title">Score &amp; suggestion</h2><strong id="score-value"></strong></header>
+        <div id="language" hidden><h3>Language use</h3><ul id="language-list" class="next-steps"></ul></div>
+        <div id="example" hidden><h3>6/8 example</h3><p id="example-text"></p></div>
+      </section>
+      <details id="history" hidden><summary id="history-title">Saved attempts</summary><div id="history-list"></div></details>
+      <p id="empty-history" class="small" hidden>No earlier writing for this prompt.</p>
+    </section>
+    <footer class="sentence-links">
+      <a id="archive-link" href="?set=archive">Earlier attempts</a>
+      <a id="older-link" href="?set=previous" hidden>Older prompts</a>
+    </footer>
+  </main>
+</body>
+</html>
