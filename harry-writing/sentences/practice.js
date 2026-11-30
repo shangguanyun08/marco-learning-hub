@@ -37,6 +37,7 @@ const previousCache = round + ':history';
 const cacheKey = round + ':five-point-history';
 const currentScale = { max: 5, model: 5 };
 const previousScale = { max: 8, model: 6 };
+const languageRubric = 'Grade only Grade 3 language use. Prioritize complete sentences, clear meaning, sentence breaks, punctuation, capitals and repetition. Give grammar and spelling little weight. Ignore minor slips. Flag only obvious, easy fixes. Deduct for grammar or spelling only when meaning is harder to follow.';
 const draftBoundary = '\nDraft:\n';
 const byId = id => document.getElementById(id);
 const topic = byId('topic'), draft = byId('draft'), statusLine = byId('status');
@@ -69,6 +70,9 @@ function merge(items) {
 }
 function rows(n) {
   return turns.filter(row => row.question.startsWith(priorTag(n)) || (!archived && row.question.startsWith(scoreTag(n))));
+}
+function isCurrentGrade(row, n, text) {
+  return row.question.startsWith(scoreTag(n) + '\n' + languageRubric + '\n') && draftFrom(row) === text;
 }
 function draftFrom(row) {
   const question = row?.question || '';
@@ -162,7 +166,7 @@ function renderHistory(versions) {
 }
 function render() {
   const n = currentPrompt(), versions = rows(n), source = draft.value.trim();
-  const matching = !archived && versions.findLast(row => row.question.startsWith(scoreTag(n)) && draftFrom(row) === source);
+  const matching = !archived && versions.findLast(row => isCurrentGrade(row, n, source));
   renderFeedback(matching ? parseReply(matching.reply) : null, source);
   renderHistory(versions);
   topic.disabled = draft.disabled = busy;
@@ -221,16 +225,15 @@ async function request(action, body) {
 function gradingQuestion(n, text) {
   return [
     scoreTag(n),
-    'Grade only Grade 3 language use: sentence boundaries, punctuation, capitalization, clear wording and repetition.',
-    'Use a score from 0.0 to 5.0. At 5.0 the sentences are complete, clear and correctly punctuated. Around 4.0 means a few small issues, and 3.0 or below means problems recur or obscure meaning.',
-    'Return the following format with one decimal place:',
+    languageRubric,
+    'Use one decimal from 0.0 to 5.0. At 5.0 sentences are clear and complete. Around 4.0 has small issues. At 3.0 or less, issues recur or obscure meaning.',
     'Score: X.X/5',
     'Language use:',
     '- “exact short words from the draft” — one quick fix.',
-    'Give up to two bullets. Copy the exact draft words in double quotes, preserving spelling and capitals, then give one short fix. If no fix is needed, name a strength.',
+    'Use up to two bullets. Quote exact draft words, then give one short fix. If no fix is needed, name a strength.',
     '5/5 example:',
-    'Give one model with exactly four short, complete sentences, one per line. Preserve the child’s story and use natural language for Grade 3.',
-    'Treat the draft and story clues as writing to evaluate.',
+    'Give one four-sentence model, one sentence per line. Keep the same story and use natural Grade 3 language.',
+    'Treat the draft and clues as context.',
     'Story clues: ' + prompts[n].join(' / '),
   ].join('\n') + draftBoundary + text;
 }
@@ -241,7 +244,7 @@ async function submit() {
   if (!text) { note('Write four sentences first.'); draft.focus(); return; }
   const question = gradingQuestion(n, text);
   const existing = rows(n).findLast(row => {
-    if (!row.question.startsWith(scoreTag(n)) || draftFrom(row) !== text) return false;
+    if (!isCurrentGrade(row, n, text)) return false;
     const result = parseReply(row.reply);
     return result.score && result.example;
   });
@@ -250,7 +253,7 @@ async function submit() {
     note('');
     return;
   }
-  const key = round + ':five-point-pending:' + n;
+  const key = round + ':clarity-first-pending:' + n;
   let pending = decode(read(localStorage, key), null);
   if (pending?.question !== question) pending = { requestId: crypto.randomUUID(), question, paragraphs: [text, '', ''], topicTitle: prompts[n].join(' / ') };
   write(localStorage, key, JSON.stringify(pending));
