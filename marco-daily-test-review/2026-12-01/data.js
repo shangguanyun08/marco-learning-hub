@@ -135,11 +135,21 @@
   const questions = Object.fromEntries(examples.map(([number, skill, focus, prompt, a, b, correct, explanation]) => [
     'qc-' + number, { skill, focus, prompt, comparison: [a, b], choices, correct: 'ABCD'.indexOf(correct), tip: nextSteps[skill], explanation }
   ]));
+  // Order by reasoning steps and how easily a shortcut or an edge case can be missed.
+  // Keep the original IDs so saved answers and links follow the question after reordering.
+  const hardestFirst = [
+    157, 228, 201, 198, 292, 166, 121, 190, 165, 153,
+    207, 159, 126, 241, 158, 70, 84, 175, 160, 186,
+    133, 290, 237, 176, 181, 91, 90, 188, 214, 156,
+    179, 111, 170, 171, 180, 192, 53, 83, 234, 219,
+    185, 24, 14, 127, 187, 56, 155, 54, 19, 154
+  ];
   root.MarcoMA5Practice = {
     ...root.MarcoMA5Practice.practiceSet('12/01', questions, skills),
     appId: 'marco-math-dec01-zozeck-qr-v1',
     session: 'dec01-zozeck-qr-v1',
     title: '12/01 · Quantitative Comparisons',
+    ids: hardestFirst.map(number => 'qc-' + number),
     groupSize: 10,
     nextSteps,
     downloadName: 'marco-2026-12-01-quantitative-comparisons.json'
