@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#173957">
+  <meta name="description" content="Upper Level ISEE reading practice for vocabulary in context and inference.">
+  <title>Upper | Marco’s Daily Reading</title>
+  <link rel="stylesheet" href="../evidence-practice/style.css?v=4">
+  <link rel="stylesheet" href="upper.css?v=1">
+  <script defer src="upper.js?v=1"></script>
+</head>
+<body>
+  <header class="top">
+    <a href="../" data-home>Daily Reading</a>
+    <span id="save-status" role="status"></span>
+  </header>
+  <main class="shell upper">
+    <header class="hero">
+      <h1>Upper</h1>
+      <p class="lead">Vocabulary in context and inference from Tests 1–9.</p>
+      <p id="counts"></p>
+    </header>
+    <section id="open-pack" class="panel">
+      <h2>Open your Upper practice file</h2>
+      <p>Select the <strong>Upper.html</strong> file. The questions and your work stay in this browser.</p>
+      <label for="pack-file">Upper practice file</label>
+      <input type="file" id="pack-file" accept=".html,.json,text/html,application/json">
+      <p id="pack-status" role="status">Checking for a saved practice file…</p>
+    </section>
+    <section id="practice" hidden>
+      <div class="dashboard">
+        <div class="dashboard-head">
+          <h2>Practice</h2>
+          <p id="score" aria-live="polite"></p>
+        </div>
+        <div class="upper-filters">
+          <label>Test <select id="test"></select></label>
+          <label>Skill <select id="skill">
+            <option value="all">Both skills</option>
+            <option value="vocabulary">Vocabulary in context</option>
+            <option value="inference">Inference</option>
+          </select></label>
+          <label>Jump to question <select id="question"></select></label>
+        </div>
+      </div>
+      <p class="practice-instructions">Choose an answer and tap a passage line to highlight it before you check. Shift-click a second line to extend the highlight.</p>
+      <div id="workspace"></div>
+      <p class="footnote">Test numbers follow the supplied filenames. EXP marks come from the source keys. All selected questions count toward practice progress.</p>
+    </section>
+    <noscript><p>Turn on JavaScript to practice and save your work.</p></noscript>
+  </main>
+  <!-- UPPER_PACKET -->
+</body>
+</html>
