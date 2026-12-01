@@ -15,21 +15,20 @@
   }
 
   function validate(data) {
-    const isScan = scan => scan && /^data:image\/png;base64,[a-zA-Z0-9+/=]+$/.test(scan.src)
-      && Number.isInteger(scan.width) && scan.width > 0 && scan.width < 3000
-      && Number.isInteger(scan.height) && scan.height > 0 && scan.height < 3000
-      && typeof scan.text === 'string';
-    const isLine = line => Array.isArray(line) && line.length === 5
-      && line.slice(0,4).every(n => Number.isInteger(n) && n >= 0 && n <= 3000) && typeof line[4] === 'string';
-    const valid = data?.schema === 1 && Array.isArray(data.tests) && data.tests.length === 9
+    const isText = text => typeof text === 'string' && !!text.trim();
+    const isLine = line => line && isText(line.text) &&
+      (line.number === null || (Number.isInteger(line.number) && line.number > 0));
+    const valid = data?.schema === 2 && Array.isArray(data.tests) && data.tests.length === 9
       && data.tests.every((test,index) => test.number === index + 1 && test.passages && Array.isArray(test.questions)
         && test.questions.length > 0 && test.questions.length <= 36
         && test.questions.every(q => Number.isInteger(q.number) && q.number >= 1 && q.number <= 36
-          && Object.hasOwn(typeName,q.skill) && letters.includes(q.answer) && isScan(q.scan)
+          && Object.hasOwn(typeName,q.skill) && letters.includes(q.answer) && isText(q.prompt)
+          && Array.isArray(q.choices) && q.choices.length === 4 && q.choices.every(isText)
           && Object.hasOwn(test.passages,q.passage))
-        && Object.values(test.passages).every(p => Array.isArray(p.panels) && p.panels.length > 0
-          && p.panels.every(panel => isScan(panel) && Array.isArray(panel.lines) && panel.lines.every(isLine))));
-    if (!valid) throw new Error('This file does not contain the Upper Tests 1–9 practice set.');
+        && Object.values(test.passages).every(p => Array.isArray(p.lines) && p.lines.length > 0
+          && p.lines.every(isLine) && Array.isArray(p.previousLines)
+          && p.previousLines.every(i => Number.isInteger(i) && i >= 0 && i < p.lines.length)));
+    if (!valid) throw new Error('Select the text edition of Upper.html for Tests 1–9.');
     return data;
   }
 
@@ -65,10 +64,6 @@
     return element;
   }
 
-  function scanImage(scan, alt) {
-    return make('img', '', {class:'scan-image',src:scan.src,width:scan.width,height:scan.height,alt,loading:'lazy'});
-  }
-
   function currentTest() {
     return pack.tests[Number($('#test').value) - 1];
   }
@@ -87,54 +82,54 @@
 
   function makeCard(test, q) {
     const attempt = record(test,q);
+    const passage = test.passages[q.passage];
+    if (attempt.highlight && attempt.highlightEdition !== 2) {
+      const mapped = attempt.highlight.map(i => passage.previousLines[i]);
+      if (mapped.every(Number.isInteger)) attempt.highlight = mapped;
+      else delete attempt.highlight;
+      attempt.highlightEdition = 2;
+    }
     const id = 'q' + q.number;
     const card = make('article','',{class:'question-card workspace',id,tabindex:'-1','aria-labelledby':id+'-title'});
     const left = make('section','',{class:'panel'});
     left.append(make('p','READ THE PASSAGE',{class:'eyebrow'}),make('h2','Passage ' + q.passage));
-    const scans = make('div','',{class:'passage-scan'});
-    left.append(scans);
-    const allLines = [];
-    const parts = test.passages[q.passage].panels;
-    for (const part of parts) {
-      const imagePanel = make('div','',{class:'scan-panel'});
-      imagePanel.append(scanImage(part, part.lines.length ? 'Source passage scan' : part.text));
-      for (const [x,y,w,h,words] of part.lines) {
-        const lineIndex = allLines.length;
-        const line = make('button','',{class:'scan-line',type:'button','aria-label':words,'aria-pressed':'false'});
-        line.style.left = x / part.width * 100 + '%';
-        line.style.top = y / part.height * 100 + '%';
-        line.style.width = w / part.width * 100 + '%';
-        line.style.height = h / part.height * 100 + '%';
-        line.addEventListener('click', event => {
-          const previous = attempt.highlight;
-          if (event.shiftKey && previous?.length) {
-            attempt.highlight = [Math.min(previous[0],lineIndex),Math.max(previous.at(-1),lineIndex)];
-          } else if (previous?.[0] === lineIndex && previous.at(-1) === lineIndex) {
-            delete attempt.highlight;
-          } else {
-            attempt.highlight = [lineIndex,lineIndex];
-          }
-          paint();
-          save();
-        });
-        imagePanel.append(line);
-        allLines.push(line);
-      }
-      scans.append(imagePanel);
-    }
+    const textPanel = make('div','',{class:'passage-text'});
+    left.append(textPanel);
+    const allLines = passage.lines.map((entry,lineIndex) => {
+      const line = make('button','',{class:'passage-line',type:'button','aria-pressed':'false',
+        'aria-label':entry.number === null ? entry.text : 'Line ' + entry.number + '. ' + entry.text});
+      if (entry.breakBefore) line.classList.add('paragraph-start');
+      line.append(make('span',entry.number ?? '',{class:'line-number'}),make('span',entry.text,{class:'line-text'}));
+      line.addEventListener('click', event => {
+        if (window.getSelection()?.toString().trim()) return;
+        const previous = attempt.highlight;
+        if (event.shiftKey && previous?.length) {
+          attempt.highlight = [Math.min(previous[0],lineIndex),Math.max(previous.at(-1),lineIndex)];
+        } else if (previous?.[0] === lineIndex && previous.at(-1) === lineIndex) {
+          delete attempt.highlight;
+        } else {
+          attempt.highlight = [lineIndex,lineIndex];
+        }
+        attempt.highlightEdition = 2;
+        paint();
+        save();
+      });
+      textPanel.append(line);
+      return line;
+    });
     const right = make('section','',{class:'panel'});
     right.append(make('p',typeName[q.skill].toUpperCase(),{class:'eyebrow'}),
       make('h2','Question ' + q.number,{id:id+'-title'}),
-      scanImage(q.scan,q.scan.text));
-    right.lastElementChild.classList.add('choice-scan');
+      make('p',q.prompt,{class:'question-prompt'}));
+    if (q.sourceNote) right.append(make('p',q.sourceNote,{class:'meta'}));
     const options = make('fieldset');
     options.append(make('legend','Choose your answer'));
     const choices = make('div','',{class:'choices'});
-    for (const letter of letters) {
+    for (const [index,letter] of letters.entries()) {
       const label = make('label','',{class:'letter-choice'});
       const input = make('input','',{type:'radio',name:id+'-choice',value:letter});
       input.addEventListener('change',() => { attempt.choice = letter; paint(); save(); });
-      label.append(input,document.createTextNode(letter));
+      label.append(input,make('strong',letter + '.'),make('span',q.choices[index]));
       choices.append(label);
     }
     options.append(choices);
@@ -175,7 +170,8 @@
       if (attempt.checked) {
         const correct = attempt.choice === q.answer;
         feedback.classList.toggle('good',correct);
-        feedback.textContent = correct ? 'Correct. Answer ' + q.answer + '.' : 'You chose ' + attempt.choice + '. Correct answer ' + q.answer + '.';
+        const answer = q.answer + '. ' + q.choices[letters.indexOf(q.answer)];
+        feedback.textContent = correct ? 'Correct. ' + answer : 'You chose ' + attempt.choice + '. Correct answer ' + answer;
       }
     }
     paint();
@@ -237,7 +233,11 @@
     }
     try {
       const cached = await packetStorage('readonly', store => store.get('upper'));
-      if (cached) mount(cached);
+      if (cached?.schema === 2) mount(cached);
+      if (cached?.schema === 1) {
+        $('#pack-status').textContent = 'Select the updated Upper.html to switch to text. Your answers carry over.';
+        return;
+      }
     } catch {}
     $('#pack-status').textContent = '';
   }
