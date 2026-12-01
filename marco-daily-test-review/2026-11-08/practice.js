@@ -1,12 +1,26 @@
 (function(){
  'use strict';
- const D=window.MarcoMA5Practice,GROUP=D.groupSize||7,E=window.MarcoQR4Engine,S=window.MarcoQR4Sync,V=window.MarcoMA5Visuals,A=window.MarcoMA5SkillAnalysis,$=s=>document.querySelector(s),params=new URLSearchParams(location.search),demo=params.has('demo'),local=demo||['localhost','127.0.0.1'].includes(location.hostname)||location.protocol==='file:',KEY=D.appId+(demo?':demo':local?':preview':'');
+ const D=window.MarcoMA5Practice,GROUP=D.groupSize||7,E=window.MarcoQR4Engine,S=window.MarcoQR4Sync,V=window.MarcoMA5Visuals,A=window.MarcoMA5SkillAnalysis,$=s=>document.querySelector(s),params=new URLSearchParams(location.search),demo=params.has('demo'),local=demo||['localhost','127.0.0.1'].includes(location.hostname)||location.protocol==='file:',storageSuffix=demo?':demo':local?':preview':'',KEY=D.appId+storageSuffix;
  const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const math=D.formatMath||esc;
  let state=E.empty(),sync=null,ready=local,storageOK=true,kind=local?'preview':'connecting',status=local?'Preview only · No live answers or scores will be changed.':'Connecting to live online sync…';
  const selected=new Map();
  let wrongOnly=params.get('wrong')==='1';
- try{const old=JSON.parse(localStorage.getItem(KEY)||'null');if(E.valid(old))state=E.merge(state,old);}catch{storageOK=false;}
+ try {
+  const saved = JSON.parse(localStorage.getItem(KEY) || 'null');
+  if (E.valid(saved)) state = E.merge(state, saved);
+  if (D.previousCourse) {
+   const previous = JSON.parse(localStorage.getItem(D.previousCourse.appId + storageSuffix) || 'null');
+   const run = previous?.sessions?.[D.previousCourse.session]?.[0];
+   if (run?.id === D.previousCourse.session) {
+    const imported = {version:previous.version, sessions:{[D.session]:[{...run, id:D.session}]}};
+    if (E.valid(imported) && E.stats(imported).answered) {
+     state = E.merge(state, imported);
+     localStorage.setItem(KEY, JSON.stringify(state));
+    }
+   }
+  }
+ } catch { storageOK = false; }
  function statusNote(){
   const n=$('#save-note');n.textContent=storageOK?status:'Device storage unavailable. Keep this page open and download your answers.';n.dataset.kind=storageOK?kind:'offline';
   window.MarcoNov21SessionCards?.paintActive($('#practice-tab'),E.stats(state),kind);

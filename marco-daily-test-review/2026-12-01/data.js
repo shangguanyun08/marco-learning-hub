@@ -1,6 +1,7 @@
 (function (root) {
   'use strict';
 
+  const erb = root.MarcoDec01Erb;
   const skills = {
     bounds: 'Compare signs, ranges, and powers',
     equations: 'Solve and compare algebraic expressions',
@@ -9,7 +10,8 @@
     area: 'Compare area and surface area',
     geometry: 'Compare perimeters, lengths, and angles',
     slope: 'Compare signed slopes',
-    data: 'Compare rates and averages'
+    data: 'Compare rates and averages',
+    ...erb.skills
   };
   const nextSteps = {
     bounds: 'Try more than one value that fits every condition. Test the endpoints only when the question allows them.',
@@ -19,7 +21,8 @@
     area: 'Find the area of the whole shape, then add or subtract its pieces. Count only exposed faces for surface area.',
     geometry: 'Mark each known length or angle and identify which values must be calculated or could vary.',
     slope: 'Use rise divided by run in the same point order. Compare the signed numbers on a number line.',
-    data: 'Check which total each rate uses and count how many values go into a mean.'
+    data: 'Check which total each rate uses and count how many values go into a mean.',
+    ...erb.nextSteps
   };
   const choices = [
     'Column A is greater.',
@@ -132,14 +135,16 @@
     [166, 'area', 'Compare a shaded-to-unshaded area ratio', 'A 16 m by 12 m rectangle is shaded except for a 4 m by 12 m strip and a separate triangle with base 8 m and height 6 m.',
       'Shaded area divided by unshaded area', '7/4', 'B', 'The unshaded area is 48 + 24 = 72 m². The shaded area is 192 − 72 = 120 m². Their ratio is 5/3, which is below 7/4.']
   ];
-  const questions = Object.fromEntries(examples.map(([number, skill, focus, prompt, a, b, correct, explanation]) => [
+  const zozeckQuestions = Object.fromEntries(examples.map(([number, skill, focus, prompt, a, b, correct, explanation]) => [
     'qc-' + number, { skill, focus, prompt, comparison: [a, b], choices, correct: 'ABCD'.indexOf(correct), tip: nextSteps[skill], explanation }
   ]));
+  const questions = { ...zozeckQuestions, ...erb.questions };
   // Order by reasoning steps and how easily a shortcut or an edge case can be missed.
   // Keep the original IDs so saved answers and links follow the question after reordering.
   const hardestFirst = [
-    157, 228, 201, 198, 292, 166, 121, 190, 165, 153,
-    207, 159, 126, 241, 158, 70, 84, 175, 160, 186,
+    157, 228, 201, 'erb-q34', 198, 292, 166, 121, 'erb-q36', 190,
+    165, 153, 207, 159, 126, 241, 158, 'erb-q29', 70, 84,
+    175, 160, 186,
     133, 290, 237, 176, 181, 91, 90, 188, 214, 156,
     179, 111, 170, 171, 180, 192, 53, 83, 234, 219,
     185, 24, 14, 127, 187, 56, 155, 54, 19, 154
@@ -149,7 +154,8 @@
     appId: 'marco-math-dec01-zozeck-qr-v1',
     session: 'dec01-zozeck-qr-v1',
     title: '12/01 · Quantitative Comparisons',
-    ids: hardestFirst.map(number => 'qc-' + number),
+    ids: hardestFirst.map(id => typeof id === 'number' ? 'qc-' + id : id),
+    previousCourse: { appId: erb.appId, session: erb.session },
     groupSize: 10,
     nextSteps,
     downloadName: 'marco-2026-12-01-quantitative-comparisons.json'
