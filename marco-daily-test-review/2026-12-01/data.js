@@ -1,6 +1,7 @@
 (function (root) {
   'use strict';
 
+  const base = root.MarcoMA5Practice;
   const erb = root.MarcoDec01Erb;
   const skills = {
     bounds: 'Compare signs, ranges, and powers',
@@ -92,7 +93,7 @@
       'Area inside the smaller square', 'Area inside the larger square and outside the smaller one', 'C', 'Each of the four outside corner triangles has area 7 × 7 ÷ 2. Together they take up 98 of the larger square’s 196 cm². The inside also has area 98 cm².'],
     [179, 'bounds', 'Compare prices with two unknown discounts', 'Two jackets each cost $80 before discounts. The first is x% off and the second is y% off, where x and y are positive and x + y = 30.',
       'Sale price of the first jacket', 'Sale price of the second jacket', 'D', 'A larger discount gives a smaller price. Both x = 10, y = 20 and x = 20, y = 10 fit, and they reverse the comparison.'],
-    [234, 'data', 'Check the mean against a close benchmark', 'Ten quiz scores are 28, 35, 32, 39, 31, 38, 29, 33, 37, and 36.',
+    [234, 'data', 'Check the mean against a close benchmark', 'Use the ten quiz scores in the table.',
       'Mean score', '33.7', 'A', 'The scores total 338. Dividing by ten gives a mean of 33.8.'],
     [19, 'equations', 'Keep both negative signs when solving', '−5 − q = 3(−5 + 1).',
       'q', '8', 'B', 'The right side is −12. Adding 5 gives −q = −7, so q = 7.'],
@@ -139,6 +140,7 @@
     'qc-' + number, { skill, focus, prompt, comparison: [a, b], choices, correct: 'ABCD'.indexOf(correct), tip: nextSteps[skill], explanation }
   ]));
   const questions = { ...zozeckQuestions, ...erb.questions };
+  for (const [id, visual] of Object.entries(root.MarcoDec01Figures)) questions[id] = { ...questions[id], visual };
   // Order by reasoning steps and how easily a shortcut or an edge case can be missed.
   // Keep the original IDs so saved answers and links follow the question after reordering.
   const hardestFirst = [
@@ -150,10 +152,13 @@
     185, 24, 14, 127, 187, 56, 155, 54, 19, 154
   ];
   root.MarcoMA5Practice = {
-    ...root.MarcoMA5Practice.practiceSet('12/01', questions, skills),
+    ...base.practiceSet('12/01', questions, skills),
     appId: 'marco-math-dec01-zozeck-qr-v1',
     session: 'dec01-zozeck-qr-v1',
     title: '12/01 · Quantitative Comparisons',
+    questionVisual(question) {
+      return (question.visual || '') + base.questionVisual(question);
+    },
     ids: hardestFirst.map(id => typeof id === 'number' ? 'qc-' + id : id),
     previousCourse: { appId: erb.appId, session: erb.session },
     groupSize: 10,

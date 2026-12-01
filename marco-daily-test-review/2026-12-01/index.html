@@ -9,10 +9,31 @@
   <link rel="stylesheet" href="../2026-10-04/style.css?v=4">
   <link rel="stylesheet" href="../2026-11-08/style.css?v=20261124-wrong-scores">
   <link rel="stylesheet" href="../2026-11-21/style.css?v=slope-follow-ups">
-  <style>#save-note:not([data-kind="offline"]) { display: none; }</style>
+  <style>
+    #save-note:not([data-kind="offline"]) { display: none; }
+    .comparison-figure { margin: 16px 0 20px; }
+    .comparison-figure svg { display: block; width: 100%; max-width: 450px; height: auto; margin: 0 auto; }
+    .comparison-figure svg text { fill: var(--ink); font: 650 19px system-ui, sans-serif; text-anchor: middle; }
+    .comparison-figure svg :is(.outline, .shade, .face, .side-face, .guide, .accent, .dimension) {
+      stroke: var(--ink); stroke-width: 1.75; stroke-linejoin: round; vector-effect: non-scaling-stroke;
+    }
+    .comparison-figure .outline { fill: var(--paper); }
+    .comparison-figure .shade { fill: #c7e2ed; }
+    .comparison-figure .face { fill: #a8cedf; }
+    .comparison-figure .side-face { fill: #9dbaca; }
+    .comparison-figure svg .accent { fill: none; stroke: #18717d; stroke-width: 2.75; stroke-linecap: round; }
+    .comparison-figure svg .heavy { stroke-width: 4; }
+    .comparison-figure .guide { fill: none; stroke-dasharray: 5 4; }
+    .comparison-figure svg .dimension { fill: none; stroke-width: 1.25; }
+    .comparison-figure .dot { fill: var(--ink); }
+    .comparison-figure .paper-label { paint-order: stroke; stroke: var(--paper); stroke-width: 5; stroke-linejoin: round; }
+    .comparison-figure figcaption { text-align: center; font-size: .9rem; color: var(--muted); }
+    .comparison-figure td { text-align: center; }
+  </style>
   <script defer src="../2026-11-21/data.js?v=sessions-6-7"></script>
   <script defer src="erb/data.js?v=combined"></script>
-  <script defer src="data.js?v=combined"></script>
+  <script defer src="figures.js?v=geometry"></script>
+  <script defer src="data.js?v=geometry"></script>
   <script defer src="../2026-10-23/engine.js?v=20261028-sync2"></script>
   <script defer src="../2026-10-23/sync.js?v=20261028-sync2"></script>
   <script defer src="../2026-11-08/skill-analysis.js?v=20261122-skill-totals"></script>
