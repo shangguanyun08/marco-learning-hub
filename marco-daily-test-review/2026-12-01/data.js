@@ -161,6 +161,7 @@
     },
     ids: hardestFirst.map(id => typeof id === 'number' ? 'qc-' + id : id),
     previousCourse: { appId: erb.appId, session: erb.session },
+    browseBySkill: true,
     groupSize: 10,
     nextSteps,
     downloadName: 'marco-2026-12-01-quantitative-comparisons.json'

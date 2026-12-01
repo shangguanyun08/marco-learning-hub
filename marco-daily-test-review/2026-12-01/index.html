@@ -11,6 +11,12 @@
   <link rel="stylesheet" href="../2026-11-21/style.css?v=slope-follow-ups">
   <style>
     #save-note:not([data-kind="offline"]) { display: none; }
+    .practice-skill-controls { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; margin: 0 0 24px; }
+    .practice-skill-controls label { display: grid; gap: 4px; flex: 1 1 330px; min-width: 0; font-weight: 700; }
+    .practice-skill-controls select { width: 100%; min-width: 0; border: 1px solid #9db4c6; border-radius: 9px; background: white; color: var(--ink); padding: 10px; font: inherit; }
+    .practice-skill-controls .practice-filters { margin: 0; }
+    .practice-skill-group > h3 { font-size: 21px; padding: 14px 0; margin: 28px 0 14px; border-bottom: 2px solid #bed0dd; }
+    .practice-skill-group > h3 span { color: var(--muted); font-size: 14px; font-weight: 500; }
     .comparison-figure { margin: 16px 0 20px; }
     .comparison-figure svg { display: block; width: 100%; max-width: 450px; height: auto; margin: 0 auto; }
     .comparison-figure svg text { fill: var(--ink); font: 650 19px system-ui, sans-serif; text-anchor: middle; }
@@ -33,13 +39,13 @@
   <script defer src="../2026-11-21/data.js?v=sessions-6-7"></script>
   <script defer src="erb/data.js?v=combined"></script>
   <script defer src="figures.js?v=geometry"></script>
-  <script defer src="data.js?v=geometry"></script>
+  <script defer src="data.js?v=skill-groups"></script>
   <script defer src="../2026-10-23/engine.js?v=20261028-sync2"></script>
   <script defer src="../2026-10-23/sync.js?v=20261028-sync2"></script>
   <script defer src="../2026-11-08/skill-analysis.js?v=20261122-skill-totals"></script>
   <script defer src="../2026-11-08/session-cards.js?v=20261121-dashboard"></script>
   <script defer src="../2026-11-21/session-dashboard.js?v=session-11-three-slope"></script>
-  <script defer src="../2026-11-08/practice.js?v=combined-dec01"></script>
+  <script defer src="../2026-11-08/practice.js?v=skill-groups"></script>
 </head>
 <body>
 <main class="shell">
@@ -52,7 +58,7 @@
     <h1>12/01 · Quantitative Comparisons</h1>
   </header>
   <nav class="view-tabs" aria-label="Daily Math sessions">
-    <a id="practice-tab" href="#practice" aria-current="page"><strong>12/01 · Zozeck and ERB</strong><small>53 questions · Hardest first</small><small class="practice-status">0/53 first answers recorded</small></a>
+    <a id="practice-tab" href="#practice" aria-current="page"><strong>12/01 · Zozeck and ERB</strong><small>53 questions across 11 skills</small><small class="practice-status">0/53 first answers recorded</small></a>
   </nav>
   <p id="save-note" role="status" aria-live="polite">Connecting to saved progress…</p>
   <section id="practice" aria-label="Practice questions">

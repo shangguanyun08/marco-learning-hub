@@ -6,6 +6,9 @@
  let state=E.empty(),sync=null,ready=local,storageOK=true,kind=local?'preview':'connecting',status=local?'Preview only · No live answers or scores will be changed.':'Connecting to live online sync…';
  const selected=new Map();
  let wrongOnly=params.get('wrong')==='1';
+ const skillKeys = D.browseBySkill ? new Set(D.ids.map(id => D.questions[id].skill)) : new Set();
+ let skillFilter = skillKeys.has(params.get('skill')) ? params.get('skill') : '';
+ let bySkill = D.browseBySkill && params.get('order') !== 'hardest';
  try {
   const saved = JSON.parse(localStorage.getItem(KEY) || 'null');
   if (E.valid(saved)) state = E.merge(state, saved);
@@ -58,6 +61,31 @@
   if(!followUp)return original;
   return `<div class="wrong-question-pair">${original}${question(followUp,index,true)}</div>`;
  }
+ function skillControls(skills) {
+  const options = skills.map(({key, name, stats}) =>
+   `<option value="${esc(key)}"${skillFilter === key ? ' selected' : ''}>${esc(name)} (${stats.total})</option>`).join('');
+  return `<div class="practice-skill-controls">
+   <label for="practice-skill">Skill
+    <select id="practice-skill"><option value="">All ${skills.length} skills</option>${options}</select>
+   </label>
+   <div class="practice-filters" role="group" aria-label="Question order">
+    <button type="button" data-practice-order="skill" aria-pressed="${Boolean(bySkill)}">By skill · Easy to hard</button>
+    <button type="button" data-practice-order="hardest" aria-pressed="${!bySkill}">Hardest first</button>
+   </div>
+  </div>`;
+ }
+ function skillQuestionGroups(skills) {
+  return skills.map(group => {
+   const ids = wrongOnly ? group.ids : group.questionIds;
+   if (!ids.length) return '';
+   const count = wrongOnly && D.masteryCheck ? `${ids.length}/${group.stats.total} wrong first try` :
+    `${ids.length} ${ids.length === 1 ? 'question' : 'questions'}`;
+   const cards = ids.map(id => wrongOnly ? reviewQuestion(id) : question(id, D.ids.indexOf(id))).join('');
+   const sectionClass = wrongOnly ? 'wrong-skill-group' : 'practice-skill-group';
+   const headingId = (wrongOnly ? 'wrong-skill-' : 'practice-skill-') + esc(group.key);
+   return `<section class="${sectionClass}" aria-labelledby="${headingId}"><h3 id="${headingId}">${esc(group.name)} <span>· ${count}</span></h3>${cards}</section>`;
+  }).join('');
+ }
  function render(){
   const s=E.stats(state),all=E.firstPass(state),reportReady=A.ready(state),tab=$('#practice-tab');
   if(!window.MarcoNov21SessionCards){
@@ -71,19 +99,31 @@
   const groups=Array.from({length:Math.ceil(D.ids.length/GROUP)},(_,g)=>D.ids.slice(g*GROUP,g*GROUP+GROUP));
   const jump=groups.map((ids,g)=>`<span class="jump-group" role="group" aria-label="Questions ${g*GROUP+1} to ${Math.min(g*GROUP+GROUP,D.ids.length)}">${ids.map((id,j)=>{const a=E.attempts(state,id);return`<a href="#q-${id}" class="${a.length?a[0].correct?'first-correct':'incorrect':''}" aria-label="Question ${g*GROUP+j+1}${a.length?', '+(a[0].correct?'correct':'missed')+' first try':''}">${g*GROUP+j+1}</a>`;}).join('')}${g<groups.length-1?'<span class="jump-divider" aria-hidden="true"></span>':''}</span>`).join('');
   const missed=D.ids.filter(id=>{const a=E.attempts(state,id);return a.length&&!a[0].correct;});
-  const skills=Object.entries(D.skills).map(([key,name])=>({
-   key,name,stats:E.stats(state,key),ids:missed.filter(id=>D.questions[id].skill===key)
-  })).filter(group=>group.stats.total);
-  const missedSkills=skills.filter(group=>group.ids.length);
+  // IDs stay in their original difficulty order for numbering and saved progress.
+  const skillOrder = bySkill ? [...D.ids].reverse() : D.ids;
+  const skills=Object.entries(D.skills).map(([key,name])=>{
+   const questionIds=skillOrder.filter(id=>D.questions[id].skill===key);
+   return {key,name,stats:E.stats(state,key),questionIds,ids:questionIds.filter(id=>missed.includes(id))};
+  }).filter(group=>group.stats.total);
+  const visibleSkills=skillFilter?skills.filter(group=>group.key===skillFilter):skills;
+  const missedSkills=visibleSkills.filter(group=>group.ids.length);
   const showWrongScores=wrongOnly&&D.masteryCheck;
-  const filters=`<div class="practice-filters" role="group" aria-label="Questions to show"><button type="button" data-practice-filter="all" aria-pressed="${!wrongOnly}">All questions</button><button type="button" data-practice-filter="wrong" aria-pressed="${wrongOnly}">Wrong only · ${missed.length}</button>${wrongOnly&&!showWrongScores?'<span>First-try misses · grouped by skill</span>':''}</div>`;
+  const missedCount=skillFilter?visibleSkills[0]?.ids.length||0:missed.length;
+  const filters=`<div class="practice-filters" role="group" aria-label="Questions to show"><button type="button" data-practice-filter="all" aria-pressed="${!wrongOnly}">All questions</button><button type="button" data-practice-filter="wrong" aria-pressed="${wrongOnly}">Wrong only · ${missedCount}</button>${wrongOnly&&!showWrongScores?'<span>First-try misses · grouped by skill</span>':''}</div>`;
   const wrongJump=missedSkills.map(group=>`<span class="wrong-skill-jump"><strong>${esc(group.name)}</strong>${missedQuestionLinks(group.ids)}</span>`).join('');
-  const navigation=showWrongScores?wrongSkillSummary(skills):`<nav class="jump practice-jump" aria-label="Jump to a practice question">${wrongOnly?wrongJump:jump}</nav>`;
-  const wrongQuestions=missedSkills.map(group=>{
-   const count=showWrongScores?`${group.ids.length}/${group.stats.total} wrong first try`:`${group.ids.length} ${group.ids.length===1?'question':'questions'}`;
-   return `<section class="wrong-skill-group" aria-labelledby="wrong-skill-${group.key}"><h3 id="wrong-skill-${group.key}">${esc(group.name)} <span>· ${count}</span></h3>${group.ids.map(reviewQuestion).join('')}</section>`;
-  }).join('');
-  $('#practice-content').innerHTML=`<div class="scorebar"><strong>${s.answered}/${s.total} first answers recorded</strong><span>${scoreText}</span></div>${filters}${navigation}${D.masteryCheck?'':reportHTML}${wrongOnly?(wrongQuestions||'<p class="no-wrong-questions">No first-try mistakes recorded yet.</p>'):D.ids.map((id,i)=>question(id,i)+(i<D.ids.length-1&&(i+1)%GROUP===0?`<hr class="question-group-divider" aria-label="End of questions ${i-GROUP+2} to ${i+1}">`:'')).join('')}${D.masteryCheck?reportHTML:''}`;
+  const grouped=bySkill||skillFilter||(wrongOnly&&!D.browseBySkill);
+  const navigation=showWrongScores?wrongSkillSummary(visibleSkills):!wrongOnly&&grouped?'':`<nav class="jump practice-jump" aria-label="Jump to a practice question">${wrongOnly?wrongJump:jump}</nav>`;
+  let questionsHTML;
+  if (wrongOnly&&!missedCount) {
+   questionsHTML=`<p class="no-wrong-questions">No first-try mistakes ${skillFilter?'in this skill.':'recorded yet.'}</p>`;
+  } else if (grouped) {
+   questionsHTML=skillQuestionGroups(visibleSkills);
+  } else if (wrongOnly) {
+   questionsHTML=missed.map(reviewQuestion).join('');
+  } else {
+   questionsHTML=D.ids.map((id,i)=>question(id,i)+(i<D.ids.length-1&&(i+1)%GROUP===0?`<hr class="question-group-divider" aria-label="End of questions ${i-GROUP+2} to ${i+1}">`:'')).join('');
+  }
+  $('#practice-content').innerHTML=`<div class="scorebar"><strong>${s.answered}/${s.total} first answers recorded</strong><span>${scoreText}</span></div>${filters}${D.browseBySkill?skillControls(skills):''}${navigation}${D.masteryCheck?'':reportHTML}${questionsHTML}${D.masteryCheck?reportHTML:''}`;
   statusNote();
  }
  function redraw(){
@@ -94,8 +134,40 @@
   else window.scrollTo(0,y);
  }
  function remote(s){state=E.merge(state,s);save(false);redraw();}
- document.addEventListener('change',e=>{if(e.target.matches('#practice input[type=radio]'))selected.set(e.target.name,Number(e.target.value));});
- document.addEventListener('click',e=>{const b=e.target.closest('[data-practice-filter]');if(!b)return;wrongOnly=b.dataset.practiceFilter==='wrong';const url=new URL(location.href);if(wrongOnly)url.searchParams.set('wrong','1');else url.searchParams.delete('wrong');history.replaceState(null,'',url);render();$('#practice-content [data-practice-filter="'+(wrongOnly?'wrong':'all')+'"]').focus();});
+ function updateView(focus) {
+  const url = new URL(location.href);
+  if (wrongOnly) url.searchParams.set('wrong', '1');
+  else url.searchParams.delete('wrong');
+  if (D.browseBySkill) {
+   if (skillFilter) url.searchParams.set('skill', skillFilter);
+   else url.searchParams.delete('skill');
+   if (bySkill) url.searchParams.delete('order');
+   else url.searchParams.set('order', 'hardest');
+   if (url.hash.startsWith('#q-')) url.hash = '';
+  }
+  history.replaceState(null, '', url);
+  render();
+  $(focus)?.focus();
+ }
+ document.addEventListener('change',e=>{
+  if(e.target.matches('#practice input[type=radio]'))selected.set(e.target.name,Number(e.target.value));
+  if(D.browseBySkill&&e.target.id==='practice-skill'){
+   skillFilter=skillKeys.has(e.target.value)?e.target.value:'';
+   updateView('#practice-skill');
+  }
+ });
+ document.addEventListener('click',e=>{
+  const filter=e.target.closest('[data-practice-filter]');
+  if(filter){
+   wrongOnly=filter.dataset.practiceFilter==='wrong';
+   updateView(`[data-practice-filter="${wrongOnly?'wrong':'all'}"]`);
+  }
+  const order=e.target.closest('[data-practice-order]');
+  if(D.browseBySkill&&order){
+   bySkill=order.dataset.practiceOrder==='skill';
+   updateView(`[data-practice-order="${bySkill?'skill':'hardest'}"]`);
+  }
+ });
  document.addEventListener('submit',e=>{const f=e.target;if(!f.matches('#practice form[data-question]'))return;e.preventDefault();const id=f.dataset.question,input=f.querySelector('input:checked:not(:disabled)');if(!input){f.querySelector('.feedback').textContent='Choose a new answer first. No attempt used.';return;}if(E.submit(state,id,Number(input.value))){selected.delete(id);save();redraw();}});
  window.addEventListener('storage',e=>{if(e.key===KEY&&e.newValue)try{const s=JSON.parse(e.newValue);if(E.valid(s)){remote(s);void sync?.push();}}catch{}});
  $('#download').onclick=()=>{const complete=A.ready(state),body={course:D.title,...state,firstTryReport:E.stats(state),skills:complete?Object.fromEntries(Object.entries(D.skills).map(([key,name])=>[key,{name,...E.stats(state,key)}])):{status:'Finish the practice to show per-skill scores'},questionMap:D.ids.map((id,i)=>({id,number:i+1,prompt:D.questions[id].prompt,...(complete?{skill:D.questions[id].skill,focus:D.questions[id].focus}:{})}))},u=URL.createObjectURL(new Blob([JSON.stringify(body,null,2)],{type:'application/json'})),a=document.createElement('a');a.href=u;a.download=D.downloadName||'marco-2026-11-08-ma5-qr5-practice.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);};
