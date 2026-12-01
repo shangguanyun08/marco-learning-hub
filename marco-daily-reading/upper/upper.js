@@ -6,7 +6,9 @@
   const typeName = {vocabulary: 'Vocabulary in context', inference: 'Inference'};
   const letters = ['A', 'B', 'C', 'D'];
   const embedded = $('#upper-packet');
-  let pack;
+  const erbOfficial = window.erbOfficialPractice;
+  const startOnErb = new URLSearchParams(location.search).get('test') === 'erb';
+  let tests = [];
   let work = {};
   try {
     work = JSON.parse(localStorage.getItem(workKey) || '{}') || {};
@@ -64,8 +66,17 @@
     return element;
   }
 
-  function currentTest() {
-    return pack.tests[Number($('#test').value) - 1];
+  function activeTests() {
+    const value = $('#test').value;
+    return value === 'all' ? tests : tests.filter(test => test.number === Number(value));
+  }
+
+  function testName(test) {
+    return test.label || 'Test ' + test.number;
+  }
+
+  function questionId(test, question) {
+    return 'q' + test.number + '-' + question.number;
   }
 
   function record(test, question) {
@@ -74,10 +85,10 @@
   }
 
   function updateScore() {
-    const test = currentTest();
-    const marked = test.questions.map(q => [q, record(test,q)]).filter(([,r]) => r.checked);
+    const entries = activeTests().flatMap(test => test.questions.map(q => [q,record(test,q)]));
+    const marked = entries.filter(([,r]) => r.checked);
     const right = marked.filter(([q,r]) => q.answer === r.choice).length;
-    $('#score').textContent = marked.length + ' / ' + test.questions.length + ' answered · ' + right + ' correct';
+    $('#score').textContent = marked.length + ' / ' + entries.length + ' answered · ' + right + ' correct';
   }
 
   function makeCard(test, q) {
@@ -89,17 +100,19 @@
       else delete attempt.highlight;
       attempt.highlightEdition = 2;
     }
-    const id = 'q' + q.number;
+    const id = questionId(test,q);
     const card = make('article','',{class:'question-card workspace',id,tabindex:'-1','aria-labelledby':id+'-title'});
     const left = make('section','',{class:'panel'});
-    left.append(make('p','READ THE PASSAGE',{class:'eyebrow'}),make('h2','Passage ' + q.passage));
+    left.append(make('p','READ THE PASSAGE',{class:'eyebrow'}),make('h2',passage.title || 'Passage ' + q.passage));
     const textPanel = make('div','',{class:'passage-text'});
     left.append(textPanel);
+    const lineClass = passage.title ? 'passage-line sentence' : 'passage-line';
     const allLines = passage.lines.map((entry,lineIndex) => {
-      const line = make('button','',{class:'passage-line',type:'button','aria-pressed':'false',
+      const line = make('button','',{class:lineClass,type:'button','aria-pressed':'false',
         'aria-label':entry.number === null ? entry.text : 'Line ' + entry.number + '. ' + entry.text});
       if (entry.breakBefore) line.classList.add('paragraph-start');
-      line.append(make('span',entry.number ?? '',{class:'line-number'}),make('span',entry.text,{class:'line-text'}));
+      if (!passage.title) line.append(make('span',entry.number ?? '',{class:'line-number'}));
+      line.append(make('span',entry.text,{class:'line-text'}));
       line.addEventListener('click', event => {
         if (window.getSelection()?.toString().trim()) return;
         const previous = attempt.highlight;
@@ -137,6 +150,12 @@
     const check = make('button','Check answer',{type:'button',class:'primary'});
     const clear = make('button','Clear highlight',{type:'button'});
     const feedback = make('p','',{class:'feedback',role:'status'});
+    const clue = make('details','',{class:'evidence-clue',hidden:''});
+    if (q.clue) {
+      const evidence = passage.lines.slice(q.clue[0],q.clue[1]+1).map(line => line.text).join(' ');
+      clue.append(make('summary','Show supporting evidence'),make('p',evidence),make('p',q.explanation));
+      clue.addEventListener('toggle',paint);
+    }
     controls.append(check,clear);
     check.addEventListener('click', () => {
       if (!attempt.choice || !attempt.highlight || attempt.checked) return;
@@ -146,13 +165,23 @@
       updateScore();
     });
     clear.addEventListener('click',() => { delete attempt.highlight; paint(); save(); });
-    right.append(options,controls,feedback,make('p','Source PDF · page ' + q.page + (q.experimental?' · EXP':''),{class:'meta'}));
+    const source = make('p','',{class:'meta'});
+    if (test.sourceUrl) {
+      source.append(make('a','Original question on page ' + q.page,{
+        href:test.sourceUrl + '#page=' + q.page,target:'_blank',rel:'noopener noreferrer'
+      }));
+    } else {
+      source.textContent = 'Source PDF · page ' + q.page + (q.experimental?' · EXP':'');
+    }
+    right.append(options,controls,feedback,clue,source);
     card.append(left,right);
 
     function paint() {
       allLines.forEach((line,i) => {
         const selected = !!attempt.highlight && i >= attempt.highlight[0] && i <= attempt.highlight.at(-1);
+        const evidence = !!q.clue && !!attempt.checked && clue.open && i >= q.clue[0] && i <= q.clue[1];
         line.classList.toggle('selected',selected);
+        line.classList.toggle('supporting-evidence',evidence);
         line.setAttribute('aria-pressed',selected);
         line.disabled = !!attempt.checked;
       });
@@ -167,6 +196,7 @@
       clear.disabled = !!attempt.checked || !attempt.highlight;
       controls.hidden = !!attempt.checked;
       feedback.hidden = !attempt.checked;
+      clue.hidden = !q.clue || !attempt.checked;
       if (attempt.checked) {
         const correct = attempt.choice === q.answer;
         feedback.classList.toggle('good',correct);
@@ -179,31 +209,56 @@
   }
 
   function render() {
-    const test = currentTest();
+    const selectedTests = activeTests();
+    const combined = selectedTests.length > 1;
     const skill = $('#skill').value;
-    const shown = test.questions.filter(q => skill === 'all' || q.skill === skill);
-    $('#question').replaceChildren(make('option','Choose a question',{value:''}), ...shown.map(q =>
-      make('option','Question ' + q.number,{value:q.number})));
-    $('#workspace').replaceChildren(...shown.map(q => makeCard(test,q)));
+    const groups = [];
+    const jumpOptions = [make('option','Choose a question',{value:''})];
+    for (const test of selectedTests) {
+      const questions = test.questions.filter(q => skill === 'all' || q.skill === skill);
+      if (!questions.length) continue;
+      const group = make('section','',{class:'test-group','aria-label':testName(test)});
+      if (combined) group.append(make('h2',testName(test),{class:'test-heading'}));
+      if (test.sourceUrl) {
+        const source = make('p','',{class:'meta',id:'test-source'});
+        source.append('The passages and questions are paraphrased. Question numbers and answer letters follow ',
+          make('a','the ERB paper',{href:test.sourceUrl + '#page=89',target:'_blank',rel:'noopener noreferrer'}),'.');
+        group.append(source);
+      }
+      const jumpGroup = combined ? make('optgroup','',{label:testName(test)}) : null;
+      for (const q of questions) {
+        const jumpOption = make('option','Question ' + q.number,{value:questionId(test,q)});
+        if (jumpGroup) jumpGroup.append(jumpOption);
+        else jumpOptions.push(jumpOption);
+        group.append(makeCard(test,q));
+      }
+      if (jumpGroup) jumpOptions.push(jumpGroup);
+      groups.push(group);
+    }
+    $('#question').replaceChildren(...jumpOptions);
+    $('#workspace').replaceChildren(...groups);
     updateScore();
   }
 
   function mount(data) {
-    pack = validate(data);
-    const questions = pack.tests.flatMap(test => test.questions);
+    tests = [...(data ? validate(data).tests : []),erbOfficial];
+    const questions = tests.flatMap(test => test.questions);
     const vocab = questions.filter(q => q.skill === 'vocabulary').length;
     $('#counts').textContent = questions.length + ' questions · ' + vocab + ' vocabulary · ' + (questions.length-vocab) + ' inference';
-    $('#open-pack').hidden = true;
+    $('#open-pack').hidden = !!data;
     $('#practice').hidden = false;
-    $('#test').replaceChildren(...pack.tests.map(test =>
-      make('option','Test ' + test.number + ' · ' + test.questions.length + ' questions',{value:test.number})));
+    const options = tests.map(test =>
+      make('option',testName(test) + ' · ' + test.questions.length + ' questions',{value:test.number}));
+    if (tests.length > 1) options.unshift(make('option','All sets · ' + questions.length + ' questions',{value:'all'}));
+    $('#test').replaceChildren(...options);
+    if (startOnErb) $('#test').value = String(erbOfficial.number);
     render();
   }
 
   $('#test').addEventListener('change',render);
   $('#skill').addEventListener('change',render);
   $('#question').addEventListener('change',() => {
-    const card = document.getElementById('q' + $('#question').value);
+    const card = document.getElementById($('#question').value);
     card?.focus({preventScroll:true});
     card?.scrollIntoView({block:'start'});
   });
@@ -233,12 +288,17 @@
     }
     try {
       const cached = await packetStorage('readonly', store => store.get('upper'));
-      if (cached?.schema === 2) mount(cached);
+      if (cached?.schema === 2) {
+        mount(cached);
+        return;
+      }
       if (cached?.schema === 1) {
         $('#pack-status').textContent = 'Select the updated Upper.html to switch to text. Your answers carry over.';
+        mount();
         return;
       }
     } catch {}
+    mount();
     $('#pack-status').textContent = '';
   }
   void start();

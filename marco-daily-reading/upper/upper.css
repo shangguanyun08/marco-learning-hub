@@ -5,11 +5,17 @@
 .upper-filters select {color:var(--navy); background:white}
 .upper .question-card .panel {min-width:0}
 .upper .practice-instructions {margin:1rem 0}
+.upper .test-group + .test-group {margin-top:2rem}
+.upper .test-heading {margin:0 0 .7rem}
 .upper .passage-line {display:grid; grid-template-columns:2rem minmax(0,1fr); gap:.5rem; width:100%; padding:.065rem .15rem; background:transparent; border:0; border-radius:3px; text-align:left; font:400 1.08rem/1.55 Georgia,serif; user-select:text}
 .upper .line-number {align-self:baseline; color:#526477; text-align:right; font: .76rem/1.6 Inter,Segoe UI,sans-serif; font-variant-numeric:tabular-nums}
 .upper .passage-line.paragraph-start {margin-top:.5rem}
 .upper .passage-line:hover:not(:disabled) {background:#eff6f6}
 .upper .passage-line.selected,.upper .passage-line.selected:hover {background:var(--yellow)}
+.upper .passage-line.sentence {display:block; padding:.15rem .3rem}
+.upper .passage-line.supporting-evidence {border-left:4px solid #448367; padding-left:.45rem}
+.upper .evidence-clue {margin:.65rem 0}
+.upper .evidence-clue summary {cursor:pointer; font-weight:650}
 .upper .passage-line:disabled {opacity:1}
 .upper .question-prompt {font-weight:650; margin:.35rem 0 .85rem}
 .upper fieldset {border:0; margin:.65rem 0; padding:0}
