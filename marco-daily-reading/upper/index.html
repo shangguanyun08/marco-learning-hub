@@ -7,9 +7,9 @@
   <meta name="description" content="Upper Level ISEE reading practice for vocabulary in context and inference.">
   <title>Upper | Marco’s Daily Reading</title>
   <link rel="stylesheet" href="../evidence-practice/style.css?v=4">
-  <link rel="stylesheet" href="upper.css?v=4">
+  <link rel="stylesheet" href="upper.css?v=6">
   <script defer src="erb-official.js?v=1"></script>
-  <script defer src="upper.js?v=4"></script>
+  <script defer src="upper.js?v=6"></script>
 </head>
 <body>
   <header class="top">
@@ -20,15 +20,14 @@
     <header class="hero">
       <h1>Upper</h1>
       <p class="lead">Vocabulary in context and inference from Tests 1–9 and the ERB Official Upper Level paper.</p>
+      <nav class="upper-views" aria-label="Question views">
+        <a id="hard-view" href="?view=hardest">Hardest questions</a>
+        <a id="all-view" href="?view=all">Total questions</a>
+      </nav>
       <p id="counts"></p>
     </header>
-    <section id="open-pack" class="panel">
-      <h2>Open Tests 1–9</h2>
-      <p>Select your <strong>Upper.html</strong> file to add Tests 1–9 in this browser.</p>
-      <label for="pack-file">Upper practice file</label>
-      <input type="file" id="pack-file" accept=".html,.json,text/html,application/json">
-      <p id="pack-status" role="status">Checking for a saved practice file…</p>
-    </section>
+    <p id="load-status" role="status">Loading Upper practice…</p>
+    <button id="retry" type="button" hidden>Try again</button>
     <section id="practice" hidden>
       <div class="dashboard">
         <div class="dashboard-head">

@@ -7,8 +7,21 @@
   const letters = ['A', 'B', 'C', 'D'];
   const embedded = $('#upper-packet');
   const erbOfficial = window.erbOfficialPractice;
-  const startOnErb = new URLSearchParams(location.search).get('test') === 'erb';
+  const params = new URLSearchParams(location.search);
+  const startOnErb = params.get('test') === 'erb';
+  const archive = params.get('view') === 'all' || startOnErb;
+  // Estimated difficulty, from hardest to easier within the selected half.
+  const hardestQuestions = [
+    '4:30', '3:31', '1:29', '3:10', '2:23', '5:20', '3:34', '9:12', '8:9', '1:11',
+    '3:27', '6:13', '9:29', '2:14', '5:13', '8:18', '2:27', '1:10', '7:18', '4:32',
+    '2:31', '6:24', '8:14', '8:33', '10:21', '3:22', '4:27', '5:33', '1:36', '10:30',
+    '1:26', '3:9', '2:35', '5:17', '4:1', '5:34', '6:4', '7:6', '8:16', '6:28',
+    '9:8', '6:35', '7:14', '8:8', '4:13', '9:22', '5:27', '10:11', '2:17', '2:22',
+    '4:12', '5:36', '7:17', '9:2', '1:5', '2:21', '4:15', '5:2', '6:20', '7:4',
+    '8:10', '10:8', '1:15', '1:27', '3:7', '3:23', '3:24', '4:3', '4:21', '5:7', '6:33', '9:20'
+  ];
   let tests = [];
+  let viewQuestions = [];
   let work = {};
   try {
     work = JSON.parse(localStorage.getItem(workKey) || '{}') || {};
@@ -30,7 +43,7 @@
         && Object.values(test.passages).every(p => Array.isArray(p.lines) && p.lines.length > 0
           && p.lines.every(isLine) && Array.isArray(p.previousLines)
           && p.previousLines.every(i => Number.isInteger(i) && i >= 0 && i < p.lines.length)));
-    if (!valid) throw new Error('Select the text edition of Upper.html for Tests 1–9.');
+    if (!valid) throw new Error('Invalid Upper practice data');
     return data;
   }
 
@@ -43,22 +56,6 @@
     }
   }
 
-  function packetStorage(mode, operation) {
-    return new Promise((resolve,reject) => {
-      const request = indexedDB.open(workKey, 1);
-      request.onupgradeneeded = () => request.result.createObjectStore('files');
-      request.onerror = () => reject(request.error);
-      request.onsuccess = () => {
-        const db = request.result;
-        const transaction = db.transaction('files',mode);
-        const result = operation(transaction.objectStore('files'));
-        transaction.oncomplete = () => { db.close(); resolve(result.result); };
-        transaction.onabort = () => { db.close(); reject(transaction.error); };
-        transaction.onerror = () => { db.close(); reject(transaction.error); };
-      };
-    });
-  }
-
   function make(tag, text, attributes = {}) {
     const element = document.createElement(tag);
     if (text) element.textContent = text;
@@ -66,9 +63,9 @@
     return element;
   }
 
-  function activeTests() {
+  function activeQuestions() {
     const value = $('#test').value;
-    return value === 'all' ? tests : tests.filter(test => test.number === Number(value));
+    return value === 'all' ? viewQuestions : viewQuestions.filter(({test}) => test.number === Number(value));
   }
 
   function testName(test) {
@@ -79,13 +76,16 @@
     return 'q' + test.number + '-' + question.number;
   }
 
+  function questionKey(test, question) {
+    return test.number + ':' + question.number;
+  }
+
   function record(test, question) {
-    const name = test.number + ':' + question.number;
-    return work[name] ??= {};
+    return work[questionKey(test,question)] ??= {};
   }
 
   function updateScore() {
-    const entries = activeTests().flatMap(test => test.questions.map(q => [q,record(test,q)]));
+    const entries = activeQuestions().map(({test,q}) => [q,record(test,q)]);
     const marked = entries.filter(([,r]) => r.checked);
     const right = marked.filter(([q,r]) => q.answer === r.choice).length;
     $('#score').textContent = marked.length + ' / ' + entries.length + ' answered · ' + right + ' correct';
@@ -131,7 +131,8 @@
       return line;
     });
     const right = make('section','',{class:'panel'});
-    right.append(make('p',typeName[q.skill].toUpperCase(),{class:'eyebrow'}),
+    const category = typeName[q.skill] + (archive ? '' : ' · ' + testName(test));
+    right.append(make('p',category.toUpperCase(),{class:'eyebrow'}),
       make('h2','Question ' + q.number,{id:id+'-title'}),
       make('p',q.prompt,{class:'question-prompt'}));
     if (q.sourceNote) right.append(make('p',q.sourceNote,{class:'meta'}));
@@ -167,6 +168,7 @@
     clear.addEventListener('click',() => { delete attempt.highlight; paint(); save(); });
     const source = make('p','',{class:'meta'});
     if (test.sourceUrl) {
+      if (!archive) source.append('Paraphrased from ERB. ');
       source.append(make('a','Original question on page ' + q.page,{
         href:test.sourceUrl + '#page=' + q.page,target:'_blank',rel:'noopener noreferrer'
       }));
@@ -209,50 +211,66 @@
   }
 
   function render() {
-    const selectedTests = activeTests();
-    const combined = selectedTests.length > 1;
+    const combined = $('#test').value === 'all';
     const skill = $('#skill').value;
+    const questions = activeQuestions().filter(({q}) => skill === 'all' || q.skill === skill);
+    const sections = archive
+      ? tests.map(test => ({test, entries:questions.filter(entry => entry.test === test)}))
+      : [{test:null, entries:questions}];
     const groups = [];
     const jumpOptions = [make('option','Choose a question',{value:''})];
-    for (const test of selectedTests) {
-      const questions = test.questions.filter(q => skill === 'all' || q.skill === skill);
-      if (!questions.length) continue;
-      const group = make('section','',{class:'test-group','aria-label':testName(test)});
-      if (combined) group.append(make('h2',testName(test),{class:'test-heading'}));
-      if (test.sourceUrl) {
+    for (const {test,entries} of sections) {
+      if (!entries.length) continue;
+      const name = test ? testName(test) : 'Hardest questions';
+      const group = make('section','',{class:'test-group','aria-label':name});
+      if (archive && combined) group.append(make('h2',name,{class:'test-heading'}));
+      if (test?.sourceUrl) {
         const source = make('p','',{class:'meta',id:'test-source'});
         source.append('The passages and questions are paraphrased. Question numbers and answer letters follow ',
           make('a','the ERB paper',{href:test.sourceUrl + '#page=89',target:'_blank',rel:'noopener noreferrer'}),'.');
         group.append(source);
       }
-      const jumpGroup = combined ? make('optgroup','',{label:testName(test)}) : null;
-      for (const q of questions) {
-        const jumpOption = make('option','Question ' + q.number,{value:questionId(test,q)});
+      const jumpGroup = archive && combined ? make('optgroup','',{label:name}) : null;
+      for (const {test:sourceTest,q} of entries) {
+        const label = (archive || !combined ? '' : testName(sourceTest) + ' · ') + 'Question ' + q.number;
+        const jumpOption = make('option',label,{value:questionId(sourceTest,q)});
         if (jumpGroup) jumpGroup.append(jumpOption);
         else jumpOptions.push(jumpOption);
-        group.append(makeCard(test,q));
+        group.append(makeCard(sourceTest,q));
       }
       if (jumpGroup) jumpOptions.push(jumpGroup);
       groups.push(group);
     }
+    if (!groups.length) groups.push(make('p','No questions match these filters.'));
     $('#question').replaceChildren(...jumpOptions);
     $('#workspace').replaceChildren(...groups);
     updateScore();
   }
 
   function mount(data) {
-    tests = [...(data ? validate(data).tests : []),erbOfficial];
-    const questions = tests.flatMap(test => test.questions);
-    const vocab = questions.filter(q => q.skill === 'vocabulary').length;
-    $('#counts').textContent = questions.length + ' questions · ' + vocab + ' vocabulary · ' + (questions.length-vocab) + ' inference';
-    $('#open-pack').hidden = !!data;
-    $('#practice').hidden = false;
-    const options = tests.map(test =>
-      make('option',testName(test) + ' · ' + test.questions.length + ' questions',{value:test.number}));
-    if (tests.length > 1) options.unshift(make('option','All sets · ' + questions.length + ' questions',{value:'all'}));
+    tests = [...validate(data).tests,erbOfficial];
+    const questions = tests.flatMap(test => test.questions.map(q => ({test,q})));
+    const byKey = new Map(questions.map(entry => [questionKey(entry.test,entry.q),entry]));
+    const hardest = hardestQuestions.map(key => byKey.get(key));
+    if (hardest.length !== Math.ceil(questions.length / 2) || new Set(hardest).size !== hardest.length
+      || hardest.some(entry => !entry)) {
+      throw new Error('Invalid Upper question ranking');
+    }
+    viewQuestions = archive ? questions : hardest;
+    const vocab = viewQuestions.filter(({q}) => q.skill === 'vocabulary').length;
+    $('#counts').textContent = viewQuestions.length + ' questions · ' + vocab + ' vocabulary · ' + (viewQuestions.length-vocab) + ' inference';
+    $('#hard-view').textContent = 'Hardest questions (' + hardest.length + ')';
+    $('#all-view').textContent = 'Total questions (' + questions.length + ')';
+    $(archive ? '#all-view' : '#hard-view').setAttribute('aria-current','page');
+    const options = [make('option','All sets · ' + viewQuestions.length + ' questions',{value:'all'})];
+    for (const test of tests) {
+      const count = viewQuestions.filter(entry => entry.test === test).length;
+      if (count) options.push(make('option',testName(test) + ' · ' + count + ' questions',{value:test.number}));
+    }
     $('#test').replaceChildren(...options);
     if (startOnErb) $('#test').value = String(erbOfficial.number);
     render();
+    $('#practice').hidden = false;
   }
 
   $('#test').addEventListener('change',render);
@@ -262,44 +280,25 @@
     card?.focus({preventScroll:true});
     card?.scrollIntoView({block:'start'});
   });
-  $('#pack-file').addEventListener('change',async event => {
-    const [file] = event.target.files;
-    if (!file) return;
-    try {
-      const contents = await file.text();
-      const match = contents.match(/<script type="application\/json" id="upper-packet">([^]*?)<\/script>/);
-      const data = validate(JSON.parse(match ? match[1] : contents));
-      mount(data);
-      try {
-        await packetStorage('readwrite', store => store.put(data,'upper'));
-      } catch {
-        $('#save-status').textContent = 'Keep your Upper file to open the questions again.';
-      }
-    } catch (error) {
-      $('#pack-status').textContent = error.message;
-    }
-    event.target.value = '';
-  });
-
   async function start() {
-    if (embedded) {
-      mount(JSON.parse(embedded.textContent));
-      return;
-    }
+    const status = $('#load-status');
+    const retry = $('#retry');
+    status.textContent = 'Loading Upper practice…';
+    retry.hidden = true;
     try {
-      const cached = await packetStorage('readonly', store => store.get('upper'));
-      if (cached?.schema === 2) {
-        mount(cached);
-        return;
+      if (embedded) {
+        mount(JSON.parse(embedded.textContent));
+      } else {
+        const response = await fetch('./tests-1-9.json?v=1');
+        if (!response.ok) throw new Error('Upper practice data unavailable');
+        mount(await response.json());
       }
-      if (cached?.schema === 1) {
-        $('#pack-status').textContent = 'Select the updated Upper.html to switch to text. Your answers carry over.';
-        mount();
-        return;
-      }
-    } catch {}
-    mount();
-    $('#pack-status').textContent = '';
+      status.hidden = true;
+    } catch {
+      status.textContent = 'The questions couldn’t load.';
+      retry.hidden = false;
+    }
   }
+  $('#retry').addEventListener('click',start);
   void start();
 })();

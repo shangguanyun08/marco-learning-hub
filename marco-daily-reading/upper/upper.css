@@ -1,5 +1,8 @@
 .upper {max-width: 1500px}
 .upper .workspace {grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr)}
+.upper-views {display:flex; flex-wrap:wrap; gap:.5rem}
+.upper-views a {padding:.4rem .75rem; border:1px solid var(--line); border-radius:8px; font-weight:650; background:white}
+.upper-views a[aria-current=page] {background:var(--navy); color:white; border-color:var(--navy); text-decoration:none}
 .upper-filters {display:flex; flex-wrap:wrap; gap:.75rem 1rem; margin-top:.7rem}
 .upper-filters label {display:flex; flex-wrap:wrap; align-items:center; gap:.55rem}
 .upper-filters select {color:var(--navy); background:white}
@@ -25,5 +28,4 @@
 .upper .letter-choice.correct {background:#e8f7ef; border-color:#448367}
 .upper .letter-choice.incorrect {background:#fff0ec; border-color:#a75b48}
 .upper .letter-choice:has(:checked) {font-weight:750}
-.upper #pack-file {display:block; margin:.3rem 0}
 @media(max-width:850px) {.upper .workspace {grid-template-columns:1fr}}
