@@ -91,9 +91,8 @@
     $('#score').textContent = marked.length + ' / ' + entries.length + ' answered · ' + right + ' correct';
   }
 
-  function makeCard(test, q) {
+  function makeQuestion(test, passage, q, shared, activate) {
     const attempt = record(test,q);
-    const passage = test.passages[q.passage];
     if (attempt.highlight && attempt.highlightEdition !== 2) {
       const mapped = attempt.highlight.map(i => passage.previousLines[i]);
       if (mapped.every(Number.isInteger)) attempt.highlight = mapped;
@@ -101,48 +100,18 @@
       attempt.highlightEdition = 2;
     }
     const id = questionId(test,q);
-    const card = make('article','',{class:'question-card workspace',id,tabindex:'-1','aria-labelledby':id+'-title'});
-    const left = make('section','',{class:'panel'});
-    left.append(make('p','READ THE PASSAGE',{class:'eyebrow'}),make('h2',passage.title || 'Passage ' + q.passage));
-    const textPanel = make('div','',{class:'passage-text'});
-    left.append(textPanel);
-    const lineClass = passage.title ? 'passage-line sentence' : 'passage-line';
-    const allLines = passage.lines.map((entry,lineIndex) => {
-      const line = make('button','',{class:lineClass,type:'button','aria-pressed':'false',
-        'aria-label':entry.number === null ? entry.text : 'Line ' + entry.number + '. ' + entry.text});
-      if (entry.breakBefore) line.classList.add('paragraph-start');
-      if (!passage.title) line.append(make('span',entry.number ?? '',{class:'line-number'}));
-      line.append(make('span',entry.text,{class:'line-text'}));
-      line.addEventListener('click', event => {
-        if (window.getSelection()?.toString().trim()) return;
-        const previous = attempt.highlight;
-        if (event.shiftKey && previous?.length) {
-          attempt.highlight = [Math.min(previous[0],lineIndex),Math.max(previous.at(-1),lineIndex)];
-        } else if (previous?.[0] === lineIndex && previous.at(-1) === lineIndex) {
-          delete attempt.highlight;
-        } else {
-          attempt.highlight = [lineIndex,lineIndex];
-        }
-        attempt.highlightEdition = 2;
-        paint();
-        save();
-      });
-      textPanel.append(line);
-      return line;
-    });
-    const right = make('section','',{class:'panel'});
+    const card = make('section','',{class:'question-card panel',id,'aria-labelledby':id+'-title'});
     const category = typeName[q.skill] + (archive ? '' : ' · ' + testName(test));
-    right.append(make('p',category.toUpperCase(),{class:'eyebrow'}),
-      make('h2','Question ' + q.number,{id:id+'-title'}),
-      make('p',q.prompt,{class:'question-prompt'}));
-    if (q.sourceNote) right.append(make('p',q.sourceNote,{class:'meta'}));
+    card.append(make('p',category.toUpperCase(),{class:'eyebrow'}),
+      make('h3',q.prompt,{id:id+'-title',class:'question-prompt'}));
+    if (q.sourceNote) card.append(make('p',q.sourceNote,{class:'meta'}));
     const options = make('fieldset');
     options.append(make('legend','Choose your answer'));
     const choices = make('div','',{class:'choices'});
     for (const [index,letter] of letters.entries()) {
       const label = make('label','',{class:'letter-choice'});
       const input = make('input','',{type:'radio',name:id+'-choice',value:letter});
-      input.addEventListener('change',() => { attempt.choice = letter; paint(); save(); });
+      input.addEventListener('change',() => { attempt.choice = letter; activate(question); save(); });
       label.append(input,make('strong',letter + '.'),make('span',q.choices[index]));
       choices.append(label);
     }
@@ -155,17 +124,24 @@
     if (q.clue) {
       const evidence = passage.lines.slice(q.clue[0],q.clue[1]+1).map(line => line.text).join(' ');
       clue.append(make('summary','Show supporting evidence'),make('p',evidence),make('p',q.explanation));
-      clue.addEventListener('toggle',paint);
+      clue.addEventListener('toggle',() => activate(clue.open ? question : undefined));
+    }
+    const highlight = make('button','Highlight evidence',{
+      type:'button',class:'highlight-question','aria-pressed':'false','aria-describedby':id+'-title'
+    });
+    if (shared) {
+      highlight.addEventListener('click',() => activate(question,true));
+      controls.append(highlight);
     }
     controls.append(check,clear);
     check.addEventListener('click', () => {
       if (!attempt.choice || !attempt.highlight || attempt.checked) return;
       attempt.checked = true;
-      paint();
+      activate(question);
       save();
       updateScore();
     });
-    clear.addEventListener('click',() => { delete attempt.highlight; paint(); save(); });
+    clear.addEventListener('click',() => { delete attempt.highlight; activate(question); save(); });
     const source = make('p','',{class:'meta'});
     if (test.sourceUrl) {
       if (!archive) source.append('Paraphrased from ERB. ');
@@ -175,18 +151,12 @@
     } else {
       source.textContent = 'Source PDF · page ' + q.page + (q.experimental?' · EXP':'');
     }
-    right.append(options,controls,feedback,clue,source);
-    card.append(left,right);
+    card.append(options,controls,feedback,clue,source);
 
-    function paint() {
-      allLines.forEach((line,i) => {
-        const selected = !!attempt.highlight && i >= attempt.highlight[0] && i <= attempt.highlight.at(-1);
-        const evidence = !!q.clue && !!attempt.checked && clue.open && i >= q.clue[0] && i <= q.clue[1];
-        line.classList.toggle('selected',selected);
-        line.classList.toggle('supporting-evidence',evidence);
-        line.setAttribute('aria-pressed',selected);
-        line.disabled = !!attempt.checked;
-      });
+    function paint(active) {
+      card.classList.toggle('highlight-target',shared && active);
+      highlight.setAttribute('aria-pressed',active);
+      highlight.textContent = attempt.checked ? 'View highlight' : 'Highlight evidence';
       for (const label of choices.children) {
         const input = label.firstElementChild;
         input.checked = input.value === attempt.choice;
@@ -196,7 +166,9 @@
       }
       check.disabled = !!attempt.checked || !attempt.choice || !attempt.highlight;
       clear.disabled = !!attempt.checked || !attempt.highlight;
-      controls.hidden = !!attempt.checked;
+      check.hidden = !!attempt.checked;
+      clear.hidden = !!attempt.checked;
+      controls.hidden = !!attempt.checked && !shared;
       feedback.hidden = !attempt.checked;
       clue.hidden = !q.clue || !attempt.checked;
       if (attempt.checked) {
@@ -206,7 +178,69 @@
         feedback.textContent = correct ? 'Correct. ' + answer : 'You chose ' + attempt.choice + '. Correct answer ' + answer;
       }
     }
-    paint();
+    const question = {q,attempt,clue,card,paint};
+    return question;
+  }
+
+  function makePassageCard(test, passageNumber, questions, ordinal) {
+    const passage = test.passages[passageNumber];
+    const id = 'passage-' + test.number + '-' + passageNumber;
+    const card = make('article','',{class:'passage-card workspace',id,tabindex:'-1','aria-labelledby':id+'-title'});
+    const left = make('section','',{class:'panel passage-panel'});
+    left.append(make('p','READ THE PASSAGE',{class:'eyebrow'}),make('h2','Passage ' + ordinal,{id:id+'-title'}));
+    if (passage.title) left.append(make('p',passage.title,{class:'passage-title'}));
+    const textPanel = make('div','',{class:'passage-text'});
+    left.append(textPanel);
+    const lineClass = passage.title ? 'passage-line sentence' : 'passage-line';
+    const lines = passage.lines.map((entry,lineIndex) => {
+      const line = make('button','',{class:lineClass,type:'button','aria-pressed':'false',
+        'aria-label':entry.number === null ? entry.text : 'Line ' + entry.number + '. ' + entry.text});
+      if (entry.breakBefore) line.classList.add('paragraph-start');
+      if (!passage.title) line.append(make('span',entry.number ?? '',{class:'line-number'}));
+      line.append(make('span',entry.text,{class:'line-text'}));
+      line.addEventListener('click', event => {
+        const {attempt} = active;
+        if (attempt.checked || window.getSelection()?.toString().trim()) return;
+        const previous = attempt.highlight;
+        if (event.shiftKey && previous?.length) {
+          attempt.highlight = [Math.min(previous[0],lineIndex),Math.max(previous.at(-1),lineIndex)];
+        } else if (previous?.[0] === lineIndex && previous.at(-1) === lineIndex) {
+          delete attempt.highlight;
+        } else {
+          attempt.highlight = [lineIndex,lineIndex];
+        }
+        attempt.highlightEdition = 2;
+        activate();
+        save();
+      });
+      textPanel.append(line);
+      return line;
+    });
+    const right = make('div','',{class:'passage-questions'});
+    const shared = questions.length > 1;
+    const entries = questions.map(q => makeQuestion(test,passage,q,shared,activate));
+    let active = entries.find(entry => !entry.attempt.checked) || entries[0];
+    right.append(...entries.map(entry => entry.card));
+    card.append(left,right);
+    activate();
+
+    function activate(question = active, moveToPassage = false) {
+      active = question;
+      const {attempt,q,clue} = active;
+      const highlight = attempt.highlight;
+      const evidence = attempt.checked && clue.open ? q.clue : null;
+      lines.forEach((line,i) => {
+        const selected = !!highlight && i >= highlight[0] && i <= highlight.at(-1);
+        line.classList.toggle('selected',selected);
+        line.classList.toggle('supporting-evidence',!!evidence && i >= evidence[0] && i <= evidence[1]);
+        line.setAttribute('aria-pressed',selected);
+        line.disabled = !!attempt.checked;
+      });
+      for (const entry of entries) entry.paint(entry === active);
+      if (moveToPassage && window.matchMedia?.('(max-width:850px)').matches) {
+        left.scrollIntoView({block:'start'});
+      }
+    }
     return card;
   }
 
@@ -218,7 +252,8 @@
       ? tests.map(test => ({test, entries:questions.filter(entry => entry.test === test)}))
       : [{test:null, entries:questions}];
     const groups = [];
-    const jumpOptions = [make('option','Choose a question',{value:''})];
+    const jumpOptions = [make('option','Choose a passage',{value:''})];
+    let ordinal = 0;
     for (const {test,entries} of sections) {
       if (!entries.length) continue;
       const name = test ? testName(test) : 'Hardest questions';
@@ -226,23 +261,29 @@
       if (archive && combined) group.append(make('h2',name,{class:'test-heading'}));
       if (test?.sourceUrl) {
         const source = make('p','',{class:'meta',id:'test-source'});
-        source.append('The passages and questions are paraphrased. Question numbers and answer letters follow ',
+        source.append('The passages and questions are paraphrased. Answer letters follow ',
           make('a','the ERB paper',{href:test.sourceUrl + '#page=89',target:'_blank',rel:'noopener noreferrer'}),'.');
         group.append(source);
       }
       const jumpGroup = archive && combined ? make('optgroup','',{label:name}) : null;
+      const passages = new Map();
       for (const {test:sourceTest,q} of entries) {
-        const label = (archive || !combined ? '' : testName(sourceTest) + ' · ') + 'Question ' + q.number;
-        const jumpOption = make('option',label,{value:questionId(sourceTest,q)});
+        const key = sourceTest.number + ':' + q.passage;
+        if (!passages.has(key)) passages.set(key,{test:sourceTest,number:q.passage,questions:[]});
+        passages.get(key).questions.push(q);
+      }
+      for (const {test:sourceTest,number,questions:passageQuestions} of passages.values()) {
+        const card = makePassageCard(sourceTest,number,passageQuestions,++ordinal);
+        const jumpOption = make('option','Passage ' + ordinal,{value:card.id});
         if (jumpGroup) jumpGroup.append(jumpOption);
         else jumpOptions.push(jumpOption);
-        group.append(makeCard(sourceTest,q));
+        group.append(card);
       }
       if (jumpGroup) jumpOptions.push(jumpGroup);
       groups.push(group);
     }
     if (!groups.length) groups.push(make('p','No questions match these filters.'));
-    $('#question').replaceChildren(...jumpOptions);
+    $('#passage-jump').replaceChildren(...jumpOptions);
     $('#workspace').replaceChildren(...groups);
     updateScore();
   }
@@ -275,8 +316,8 @@
 
   $('#test').addEventListener('change',render);
   $('#skill').addEventListener('change',render);
-  $('#question').addEventListener('change',() => {
-    const card = document.getElementById($('#question').value);
+  $('#passage-jump').addEventListener('change',() => {
+    const card = document.getElementById($('#passage-jump').value);
     card?.focus({preventScroll:true});
     card?.scrollIntoView({block:'start'});
   });

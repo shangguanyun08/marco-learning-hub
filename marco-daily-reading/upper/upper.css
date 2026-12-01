@@ -1,12 +1,19 @@
 .upper {max-width: 1500px}
 .upper .workspace {grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr)}
+.upper-top {display:grid; grid-template-columns:auto minmax(0,1fr) auto; gap:.4rem .8rem}
+.upper-top #save-status {margin-left:0; text-align:right}
+.upper-top #all-view {grid-column:3; grid-row:1; justify-self:end}
 .upper-views {display:flex; flex-wrap:wrap; gap:.5rem}
-.upper-views a {padding:.4rem .75rem; border:1px solid var(--line); border-radius:8px; font-weight:650; background:white}
-.upper-views a[aria-current=page] {background:var(--navy); color:white; border-color:var(--navy); text-decoration:none}
+.upper-views a,.upper-top #all-view {padding:.4rem .75rem; border:1px solid var(--line); border-radius:8px; font-weight:650; background:white}
+.upper-views a[aria-current=page],.upper-top #all-view[aria-current=page] {background:var(--navy); color:white; border-color:var(--navy); text-decoration:none}
 .upper-filters {display:flex; flex-wrap:wrap; gap:.75rem 1rem; margin-top:.7rem}
 .upper-filters label {display:flex; flex-wrap:wrap; align-items:center; gap:.55rem}
 .upper-filters select {color:var(--navy); background:white}
-.upper .question-card .panel {min-width:0}
+.upper .passage-card {margin-bottom:1.3rem; scroll-margin-top:1rem}
+.upper .passage-panel {position:sticky; top:1rem; max-height:calc(100vh - 2rem); overflow:auto; min-width:0}
+.upper .passage-questions {display:grid; gap:.8rem; min-width:0}
+.upper .highlight-target {border-color:var(--teal)}
+.upper .highlight-question[aria-pressed=true] {border-color:var(--teal); background:#eff6f6}
 .upper .practice-instructions {margin:1rem 0}
 .upper .test-group + .test-group {margin-top:2rem}
 .upper .test-heading {margin:0 0 .7rem}
@@ -28,4 +35,12 @@
 .upper .letter-choice.correct {background:#e8f7ef; border-color:#448367}
 .upper .letter-choice.incorrect {background:#fff0ec; border-color:#a75b48}
 .upper .letter-choice:has(:checked) {font-weight:750}
-@media(max-width:850px) {.upper .workspace {grid-template-columns:1fr}}
+@media(max-width:850px) {
+  .upper .workspace {grid-template-columns:1fr}
+  .upper .passage-panel {position:static; max-height:none; overflow:visible}
+}
+@media(max-width:540px) {
+  .upper-top {column-gap:.4rem}
+  .upper-top #all-view {padding-inline:.5rem}
+  .upper-top #save-status:not(:empty) {grid-column:1/-1; grid-row:2}
+}

@@ -7,14 +7,15 @@
   <meta name="description" content="Upper Level ISEE reading practice for vocabulary in context and inference.">
   <title>Upper | Marco’s Daily Reading</title>
   <link rel="stylesheet" href="../evidence-practice/style.css?v=4">
-  <link rel="stylesheet" href="upper.css?v=6">
+  <link rel="stylesheet" href="upper.css?v=8">
   <script defer src="erb-official.js?v=1"></script>
-  <script defer src="upper.js?v=6"></script>
+  <script defer src="upper.js?v=7"></script>
 </head>
 <body>
-  <header class="top">
+  <header class="top upper-top">
     <a href="../" data-home>Daily Reading</a>
     <span id="save-status" role="status"></span>
+    <a id="all-view" href="?view=all">Total questions</a>
   </header>
   <main class="shell upper">
     <header class="hero">
@@ -22,7 +23,6 @@
       <p class="lead">Vocabulary in context and inference from Tests 1–9 and the ERB Official Upper Level paper.</p>
       <nav class="upper-views" aria-label="Question views">
         <a id="hard-view" href="?view=hardest">Hardest questions</a>
-        <a id="all-view" href="?view=all">Total questions</a>
       </nav>
       <p id="counts"></p>
     </header>
@@ -41,7 +41,7 @@
             <option value="vocabulary">Vocabulary in context</option>
             <option value="inference">Inference</option>
           </select></label>
-          <label>Jump to question <select id="question"></select></label>
+          <label>Jump to passage <select id="passage-jump"></select></label>
         </div>
       </div>
       <p class="practice-instructions">Choose an answer and tap a passage line to highlight it before you check. Shift-click a second line to extend the highlight.</p>
