@@ -124,6 +124,8 @@ section { margin-top: 70px; }
 .site-card.featured { background: linear-gradient(145deg, rgba(238,243,255,.98), rgba(247,243,255,.98)); border-color: rgba(82,104,232,.2); }
 .site-card.warm { background: linear-gradient(145deg, rgba(255,255,255,.97), rgba(255,250,243,.94)); }
 .site-card.warm::after { background: rgba(255,183,98,.13); }
+.site-card.reference-card { min-height: 0; }
+.reference-card .section-heading { margin-bottom: 0; }
 .archive-section { padding-top: 18px; border-top: 1px solid var(--line); }
 .archive-disclosure > summary { margin-bottom: 0; cursor: pointer; list-style: none; border-radius: 18px; }
 .archive-disclosure > summary::-webkit-details-marker { display: none; }
