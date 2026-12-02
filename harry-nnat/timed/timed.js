@@ -25,6 +25,7 @@
   let position = 0;
   let numberButtons = [];
   let choiceButtons = [];
+  let eliminateButtons = [];
 
   function element(tag, text, className) {
     const node = document.createElement(tag);
@@ -138,7 +139,7 @@
     byId('setup').hidden = next !== 'setup';
     byId('test').hidden = next !== 'test' && next !== 'review';
     byId('results').hidden = next !== 'results';
-    clock.hidden = next !== 'test';
+    byId('clock-panel').hidden = next !== 'test';
   }
 
   function home() {
@@ -183,7 +184,7 @@
     activateMode(reviewing ? 'review' : 'test');
     byId('test-title').textContent = reviewing ? `Review TEST-${id}` : `ZOZECK TEST-${id}`;
     byId('flag').hidden = reviewing;
-    byId('finish').textContent = reviewing ? 'Back to score' : 'Finish test';
+    byId('finish').textContent = reviewing ? 'Back to score' : 'Finish & score';
     byId('number-legend').textContent = reviewing ?
       'Green = correct. Red = wrong. White = unanswered.' : 'Blue = answered. Gold corner = flagged.';
     numberButtons = pack[id].map((_, index) => button(String(index + 1), '', () => move(index)));
@@ -228,8 +229,30 @@
     });
     const flag = byId('flag');
     flag.setAttribute('aria-pressed', String(Boolean(run.flags[position])));
-    flag.textContent = run.flags[position] ? 'Remove flag' : 'Flag question';
-    choiceButtons.forEach((node, index) => node.setAttribute('aria-pressed', String(run.answers[position] === letters[index])));
+    flag.textContent = run.flags[position] ? 'Flagged · Remove' : 'Flag for later';
+    choiceButtons.forEach((node, index) => {
+      const eliminate = eliminateButtons[index];
+      const crossedOut = mode === 'test' && Boolean((run.eliminated?.[position] || 0) & (1 << index));
+      node.setAttribute('aria-pressed', String(run.answers[position] === letters[index]));
+      node.classList.toggle('crossed-out', crossedOut);
+      eliminate.setAttribute('aria-pressed', String(crossedOut));
+      eliminate.setAttribute('aria-label', `Cross out choice ${letters[index]}`);
+      eliminate.title = crossedOut ? `Restore choice ${letters[index]}` : `Cross out choice ${letters[index]}`;
+    });
+  }
+
+  function markChoice(active, index, selected) {
+    active.eliminated ??= {};
+    const mask = active.eliminated[position] || 0;
+    const choice = letters[index];
+    const bit = 1 << index;
+    if (selected) {
+      active.answers[position] = choice;
+      active.eliminated[position] = mask & ~bit;
+    } else {
+      if (active.answers[position] === choice) delete active.answers[position];
+      active.eliminated[position] = mask ^ bit;
+    }
   }
 
   function renderQuestion(focus) {
@@ -239,28 +262,38 @@
     const diagram = byId('diagram');
     diagram.src = item.diagram;
     diagram.alt = `Diagram for question ${position + 1}`;
-    choiceButtons = item.choices.map((src, index) => {
+    choiceButtons = [];
+    eliminateButtons = [];
+    const rows = item.choices.map((src, index) => {
       const letter = letters[index];
-      const node = button(letter, 'choice', () => {
-        if (updateTest(active => { active.answers[position] = letter; })) renderIndicators();
+      const row = element('div', '', 'choice-row');
+      const choose = button('', 'choice', () => {
+        if (updateTest(active => markChoice(active, index, true))) renderIndicators();
+      });
+      const eliminate = button('×', 'eliminate', () => {
+        if (updateTest(active => markChoice(active, index, false))) renderIndicators();
       });
       const image = element('img');
       image.src = src;
       image.alt = '';
-      node.disabled = reviewing;
-      node.classList.toggle('correct', reviewing && item.answer === letter);
-      node.classList.toggle('wrong', reviewing && run.answers[position] === letter && item.answer !== letter);
-      node.append(image);
-      return node;
+      choose.disabled = reviewing;
+      eliminate.hidden = reviewing;
+      choose.classList.toggle('correct', reviewing && item.answer === letter);
+      choose.classList.toggle('wrong', reviewing && run.answers[position] === letter && item.answer !== letter);
+      choose.append(element('span', letter, 'choice-letter'), image);
+      row.append(choose, eliminate);
+      choiceButtons.push(choose);
+      eliminateButtons.push(eliminate);
+      return row;
     });
-    byId('choices').replaceChildren(...choiceButtons);
+    byId('choices').replaceChildren(...rows);
     const feedback = byId('feedback');
     feedback.hidden = !reviewing;
     feedback.textContent = reviewing ?
       `Your answer ${run.answers[position] || '—'} · Correct answer ${item.answer}` : '';
     byId('previous').disabled = position === 0;
     const next = byId('next');
-    next.textContent = position < questionCount - 1 ? 'Next →' : reviewing ? 'Back to score' : 'Finish test';
+    next.textContent = position < questionCount - 1 ? 'Next →' : reviewing ? 'Back to score' : 'Finish & score';
     renderIndicators();
     if (focus) questionTitle.focus();
   }

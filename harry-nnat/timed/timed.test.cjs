@@ -53,7 +53,7 @@ test('requires two complete verified image forms before enabling the timer', asy
   const missing = await open(t, [], startTime, { version: 1, forms: { '04': makeForm('B') } });
   assert.equal(missing.query('.form-card button').disabled, true);
   assert.match(missing.text('pack-status'), /Choose the ZOZECK/);
-  assert.equal(missing.get('test-clock').hidden, true);
+  assert.equal(missing.get('clock-panel').hidden, true);
 });
 
 test('reload resumes at the same question and deadline, then the timer scores the saved answers', async t => {
@@ -61,10 +61,11 @@ test('reload resumes at the same question and deadline, then the timer scores th
   page.click('.form-card .primary');
   assert.equal(page.text('test-clock'), '30:00');
   assert.equal(page.document.querySelectorAll('#number-grid button').length, 48);
-  page.click('#choices button:nth-child(2)');
+  page.click('#choices .choice-row:nth-child(2) .choice');
+  page.click('#choices .choice-row:nth-child(3) .eliminate');
   page.click('#flag');
   page.click('#next');
-  page.click('#choices button:nth-child(3)');
+  page.click('#choices .choice-row:nth-child(3) .choice');
   assert.equal(page.text('test-progress'), '2 of 48 answered');
   assert.equal(page.get('feedback').hidden, true);
 
@@ -74,21 +75,27 @@ test('reload resumes at the same question and deadline, then the timer scores th
   assert.equal(restored.text('test-clock'), '18:00');
   assert.equal(restored.text('question-title'), 'Question 2 of 48');
   assert.equal(restored.query('#number-grid button').getAttribute('aria-label'), 'Question 1 · Answered · Flagged');
+  restored.click('#previous');
+  const crossedOut = restored.query('#choices .choice-row:nth-child(3) .eliminate');
+  assert.equal(crossedOut.getAttribute('aria-pressed'), 'true');
+  crossedOut.click();
+  assert.equal(crossedOut.getAttribute('aria-pressed'), 'false');
+  assert.equal(restored.query('#choices .choice-row:nth-child(2) .choice').getAttribute('aria-pressed'), 'true');
   restored.setTime(startTime + 30 * 60 * 1000);
   assert.equal(restored.text('score-right'), '1/48');
   assert.equal(restored.text('score-wrong'), '1');
   assert.equal(restored.text('score-blank'), '46');
   assert.match(restored.text('results-note'), /Time’s up/);
-  assert.equal(restored.get('test-clock').hidden, true);
+  assert.equal(restored.get('clock-panel').hidden, true);
   restored.click('#review');
   assert.match(restored.text('feedback'), /Your answer B · Correct answer B/);
-  assert.equal(restored.query('#choices button:nth-child(2)').disabled, true);
+  assert.equal(restored.query('#choices .choice-row:nth-child(2) .choice').disabled, true);
 });
 
 test('early submission prompts about blanks and leaves the other test fresh', async t => {
   const page = await open(t);
   page.click('.form-card:nth-child(2) .primary');
-  page.click('#choices button:nth-child(4)');
+  page.click('#choices .choice-row:nth-child(4) .choice');
   page.click('#finish');
   assert.equal(page.get('confirm').open, true);
   assert.match(page.text('confirm-note'), /47 unanswered/);

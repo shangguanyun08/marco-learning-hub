@@ -6,14 +6,17 @@
   <meta name="theme-color" content="#0b4f6c">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
   <title>Timed NNAT mock tests | Harry’s Learning Hub</title>
-  <link rel="stylesheet" href="timed.css?v=20261201">
-  <script defer src="timed.js?v=20261201"></script>
+  <link rel="stylesheet" href="timed.css?v=20261201-exam">
+  <script defer src="timed.js?v=20261201-exam"></script>
 </head>
 <body>
   <header class="site-header">
     <div class="header-inner">
       <a href="../">← Harry’s NNAT</a>
-      <span id="test-clock" class="clock" role="timer" aria-label="Time remaining" hidden>30:00</span>
+      <div id="clock-panel" class="clock-panel" hidden>
+        <span>Time remaining</span>
+        <span id="test-clock" class="clock" role="timer" aria-label="Time remaining">30:00</span>
+      </div>
     </div>
   </header>
   <main>
@@ -32,31 +35,38 @@
     <section id="test" hidden aria-label="NNAT test">
       <div class="test-heading">
         <div><h1 id="test-title"></h1><p id="test-progress"></p></div>
-        <button type="button" id="finish" class="button secondary">Finish test</button>
+        <button type="button" id="finish" class="button exam-finish">Finish &amp; score</button>
       </div>
-      <div class="workspace">
-        <section class="question-card" aria-labelledby="question-title">
-          <div class="question-heading">
-            <h2 id="question-title" tabindex="-1"></h2>
-            <button type="button" id="flag" class="button secondary" aria-pressed="false">Flag question</button>
-          </div>
+      <nav class="navigator" aria-labelledby="nav-heading">
+        <div class="navigator-heading">
+          <h2 id="nav-heading">Question numbers</h2>
+          <p id="number-legend" class="number-legend">Blue = answered. Gold corner = flagged.</p>
+        </div>
+        <div id="number-grid" class="number-grid"></div>
+      </nav>
+      <section class="question-card" aria-labelledby="question-title">
+        <div class="question-heading">
+          <h2 id="question-title" tabindex="-1"></h2>
+          <p>Choose the picture that completes the pattern.</p>
+        </div>
+        <div class="workspace">
           <div class="diagram"><img id="diagram" alt="Question diagram"></div>
-          <fieldset>
-            <legend>Choose the picture that completes the pattern.</legend>
-            <div id="choices" class="choices"></div>
-          </fieldset>
-          <p id="feedback" class="feedback" hidden></p>
+          <div class="answer-panel">
+            <fieldset>
+              <legend>Answer choices</legend>
+              <div id="choices" class="choices"></div>
+            </fieldset>
+            <p id="feedback" class="feedback" hidden></p>
+          </div>
+        </div>
+        <footer class="question-footer">
+          <button type="button" id="flag" class="button secondary" aria-pressed="false">Flag for later</button>
           <div class="question-buttons">
-            <button type="button" class="button secondary" id="previous">← Previous</button>
+            <button type="button" class="button secondary" id="previous">← Prev</button>
             <button type="button" class="button primary" id="next">Next →</button>
           </div>
-        </section>
-        <aside class="navigator" aria-labelledby="nav-heading">
-          <h2 id="nav-heading">Question numbers</h2>
-          <div id="number-grid" class="number-grid"></div>
-          <p id="number-legend" class="number-legend">Blue = answered. Gold corner = flagged.</p>
-        </aside>
-      </div>
+        </footer>
+      </section>
     </section>
     <section id="results" hidden aria-labelledby="results-title">
       <h1 id="results-title" tabindex="-1"></h1>
