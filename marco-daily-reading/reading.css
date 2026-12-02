@@ -20,6 +20,10 @@ body { background: #f3f7fb; }
 }
 
 .reading-sessions { margin-bottom: 20px; }
+.reading-session-picker { margin-bottom: 12px; }
+.reading-session-picker > summary { padding: 12px 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); color: var(--ink); font-weight: 750; cursor: pointer; }
+.reading-session-picker > summary:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.reading-session-picker > .reading-sessions { margin: 12px 0 0; }
 .reading-sessions .session-card { gap: 2px; padding: 14px 18px; border-radius: 12px; }
 .reading-sessions .session-card b { font-size: 1.125rem; }
 .reading-sessions .session-card span { color: var(--muted); }
