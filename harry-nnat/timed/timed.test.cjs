@@ -2,7 +2,6 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { createCipheriv, randomBytes, webcrypto } = require('node:crypto');
 const { JSDOM } = require('jsdom');
 
 const load = name => fs.readFileSync(path.join(__dirname, name), 'utf8');
@@ -13,9 +12,9 @@ const makeForm = answer => Array.from({ length: 48 }, (_, index) => ({
 }));
 const file = { version: 1, forms: { '04': makeForm('B'), '05': makeForm('D') } };
 
-async function open(t, initial = [], now = startTime, imported = file, privateLink) {
+async function open(t, initial = [], now = startTime, fetchQuestions = () => file) {
   const { window } = new JSDOM(load('index.html'), {
-    url: 'https://practice.example/harry-nnat/timed/' + (privateLink?.hash || ''),
+    url: 'https://practice.example/harry-nnat/timed/',
     runScripts: 'outside-only',
   });
   t.after(() => window.close());
@@ -30,23 +29,13 @@ async function open(t, initial = [], now = startTime, imported = file, privateLi
     dialog.showModal = () => { dialog.open = true; };
     dialog.close = () => { dialog.open = false; dialog.dispatchEvent(new window.Event('close')); };
   }
-  if (privateLink) {
-    window.TextDecoder = TextDecoder;
-    Object.defineProperty(window.crypto, 'subtle', { value: webcrypto.subtle });
-    window.fetch = async url => {
-      assert.equal(url, 'zozeck-04-05.pack');
-      return new Response(privateLink.payload);
-    };
-  }
+  window.fetch = async url => {
+    assert.equal(url, 'zozeck-04-05.json');
+    return { ok: true, json: fetchQuestions };
+  };
   for (const [key, value] of initial) window.localStorage.setItem(key, value);
   window.eval(load('timed.js'));
-  if (imported) {
-    Object.defineProperty(get('pack'), 'files', {
-      value: [{ size: 1, text: async () => JSON.stringify(imported) }],
-    });
-    get('pack').dispatchEvent(new window.Event('change'));
-    await new Promise(resolve => setImmediate(resolve));
-  }
+  await new Promise(resolve => setImmediate(resolve));
   return {
     document, get, query,
     text: id => get(id).textContent,
@@ -60,9 +49,10 @@ async function open(t, initial = [], now = startTime, imported = file, privateLi
 }
 
 test('requires two complete verified image forms before enabling the timer', async t => {
-  const missing = await open(t, [], startTime, { version: 1, forms: { '04': makeForm('B') } });
+  const missing = await open(t, [], startTime, () => ({ version: 1, forms: { '04': makeForm('B') } }));
   assert.equal(missing.query('.form-card button').disabled, true);
-  assert.match(missing.text('pack-status'), /Choose the ZOZECK/);
+  assert.match(missing.text('pack-status'), /questions could not load/);
+  assert.equal(missing.get('retry-pack').hidden, false);
   assert.equal(missing.get('clock-panel').hidden, true);
 });
 
@@ -149,18 +139,28 @@ test('reset asks first, clears only the selected active attempt, and keeps earli
   assert.equal(page.text('test-progress'), '0 of 48 answered');
 });
 
-test('the private link unlocks both tests without selecting a file or starting a timer', async t => {
-  const key = randomBytes(32);
-  const iv = randomBytes(12);
-  const cipher = createCipheriv('aes-256-gcm', key, iv);
-  const encrypted = Buffer.concat([iv, cipher.update(JSON.stringify(file)), cipher.final(), cipher.getAuthTag()]);
-  const page = await open(t, [], startTime, null, { payload: encrypted, hash: '#pack=' + key.toString('base64url') });
-  for (let count = 0; count < 30 && page.get('begin-test-04').disabled; count++) {
-    await new Promise(resolve => setTimeout(resolve, 10));
-  }
+test('the ordinary public URL loads both complete tests in a fresh browser', async t => {
+  const data = JSON.parse(load('zozeck-04-05.json'));
+  assert.equal(data.forms['04'].length, 48);
+  assert.equal(data.forms['05'].length, 48);
+  const page = await open(t, [], startTime, () => data);
   assert.equal(page.get('begin-test-04').disabled, false);
   assert.equal(page.get('begin-test-05').disabled, false);
   assert.equal(page.get('clock-panel').hidden, true);
-  assert.equal(page.get('pack-picker').hidden, true);
+  assert.equal(page.query('input[type="file"]'), null);
   assert.deepEqual(page.saved(), []);
+});
+
+test('retry loads the public questions after a failed request', async t => {
+  let fail = true;
+  const page = await open(t, [], startTime, () => {
+    if (fail) throw Error('Unavailable');
+    return file;
+  });
+  assert.equal(page.get('begin-test-04').disabled, true);
+  fail = false;
+  page.click('#retry-pack');
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(page.get('begin-test-04').disabled, false);
+  assert.equal(page.get('retry-pack').hidden, true);
 });

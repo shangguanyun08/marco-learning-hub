@@ -14,11 +14,10 @@
   const clock = byId('test-clock');
   const confirm = byId('confirm');
   const resetDialog = byId('reset-dialog');
-  const fileInput = byId('pack');
   const questionTitle = byId('question-title');
   const packStatus = byId('pack-status');
+  const retryPack = byId('retry-pack');
   let storageAvailable = true;
-  let database;
   let pack;
   let mode = 'setup';
   let formId;
@@ -58,28 +57,6 @@
       });
       return [id, questions];
     }));
-  }
-
-  function openDatabase() {
-    if (!database) database = new Promise((resolve, reject) => {
-      const request = indexedDB.open('harry-nnat-timed-packs', 1);
-      request.addEventListener('upgradeneeded', () => request.result.createObjectStore('packs'));
-      request.addEventListener('success', () => resolve(request.result));
-      request.addEventListener('error', () => reject(request.error));
-    });
-    return database;
-  }
-
-  async function accessPack(next) {
-    const db = await openDatabase();
-    return new Promise((resolve, reject) => {
-      const transaction = db.transaction('packs', next ? 'readwrite' : 'readonly');
-      const store = transaction.objectStore('packs');
-      const request = next ? store.put(next, 'zozeck-04-05-v1') : store.get('zozeck-04-05-v1');
-      transaction.addEventListener('complete', () => resolve(request.result));
-      transaction.addEventListener('abort', () => reject(transaction.error));
-      transaction.addEventListener('error', () => reject(transaction.error));
-    });
   }
 
   function read(id) {
@@ -169,8 +146,6 @@
     byId('forms').replaceChildren(...cards);
     byId('reset-actions').replaceChildren(...resets);
     byId('reset-actions').hidden = resets.length === 0;
-    byId('setup-note').hidden = Boolean(pack);
-    byId('pack-picker').hidden = Boolean(pack);
   }
 
   function requestReset(id, attemptId) {
@@ -397,67 +372,25 @@
   document.addEventListener('visibilitychange', tick);
   setInterval(tick, 250);
 
-  async function installPack(value) {
-    pack = validatePack(value);
-    let saved = false;
-    try {
-      await accessPack(value);
-      saved = true;
-    } catch {
-      // The test still works in this tab if browser storage is unavailable.
-    }
-    packStatus.textContent = saved ? 'Both tests are ready in this browser.' : 'Both tests are ready for this visit.';
-    home();
-    return saved;
-  }
-
-  async function openPrivatePack(secret) {
-    fileInput.disabled = true;
+  async function loadQuestions() {
+    retryPack.hidden = true;
+    packStatus.classList.remove('error');
     packStatus.textContent = 'Loading both tests…';
     try {
-      const bytes = Uint8Array.from(atob(secret.replaceAll('-', '+').replaceAll('_', '/')), char => char.charCodeAt(0));
-      const [response, key] = await Promise.all([
-        fetch('zozeck-04-05.pack'),
-        crypto.subtle.importKey('raw', bytes, 'AES-GCM', false, ['decrypt']),
-      ]);
+      const response = await fetch('zozeck-04-05.json');
       if (!response.ok) throw Error('Question pack unavailable');
-      const encrypted = new Uint8Array(await response.arrayBuffer());
-      const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: encrypted.subarray(0, 12) }, key, encrypted.subarray(12));
-      const saved = await installPack(JSON.parse(new TextDecoder().decode(plain)));
-      if (saved) history.replaceState(null, '', location.pathname + location.search);
+      pack = validatePack(await response.json());
+      packStatus.textContent = '';
+      home();
     } catch {
-      packStatus.textContent = 'This browser could not load the tests from the link. You can reopen the private link or choose the question pack file.';
+      packStatus.textContent = 'The questions could not load. Try again.';
       packStatus.classList.add('error');
-    } finally {
-      fileInput.disabled = false;
+      retryPack.hidden = false;
     }
   }
 
-  fileInput.addEventListener('change', async () => {
-    const file = fileInput.files[0];
-    if (!file) return;
-    fileInput.disabled = true;
-    packStatus.classList.remove('error');
-    try {
-      if (file.size > 24 * 1024 * 1024) throw Error('File too large');
-      await installPack(JSON.parse(await file.text()));
-    } catch {
-      packStatus.textContent = 'Choose the ZOZECK Tests 04 and 05 question pack in JSON format.';
-      packStatus.classList.add('error');
-    } finally {
-      fileInput.value = '';
-      fileInput.disabled = false;
-    }
-  });
-
+  retryPack.addEventListener('click', loadQuestions);
+  if (/^#pack=/.test(location.hash)) history.replaceState(null, '', location.pathname + location.search);
   home();
-  const secret = /^#pack=([A-Za-z0-9_-]{43})$/.exec(location.hash)?.[1];
-  accessPack().then(saved => {
-    if (!saved || pack) return;
-    pack = validatePack(saved);
-    home();
-    if (secret) history.replaceState(null, '', location.pathname + location.search);
-  }).catch(() => {}).then(() => {
-    if (!pack && secret) return openPrivatePack(secret);
-  });
+  loadQuestions();
 })();

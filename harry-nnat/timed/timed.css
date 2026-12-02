@@ -40,11 +40,7 @@ main { padding-block: clamp(1rem, 3vw, 2.25rem) 3rem; }
 #setup, #results { max-width: 53rem; }
 #test { scroll-margin-top: 4rem; }
 .intro, .test-source, #result-timestamp { color: var(--quiet); }
-.setup-note { margin-top: 1.2rem; }
-.pack-picker { display: flex; width: max-content; max-width: 100%; }
-.pack-picker label { cursor: pointer; }
-.pack-picker:focus-within label { outline: 3px solid #b87900; outline-offset: 3px; }
-.sr-only, .file-input { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .pack-status:empty { display: none; }
 .pack-status { margin-top: .5rem; color: var(--quiet); }
 .pack-status.error { color: #852728; }
