@@ -13,6 +13,7 @@
   const memory = new Map();
   const clock = byId('test-clock');
   const confirm = byId('confirm');
+  const resetDialog = byId('reset-dialog');
   const fileInput = byId('pack');
   const questionTitle = byId('question-title');
   const packStatus = byId('pack-status');
@@ -26,6 +27,7 @@
   let numberButtons = [];
   let choiceButtons = [];
   let eliminateButtons = [];
+  let pendingReset;
 
   function element(tag, text, className) {
     const node = document.createElement(tag);
@@ -144,6 +146,7 @@
 
   function home() {
     activateMode('setup');
+    const resets = [];
     const cards = formIds.map(id => {
       const { active, history } = currentRecord(id);
       const completed = history.at(-1);
@@ -155,15 +158,38 @@
       }
       const actions = element('div', '', 'result-actions');
       const begin = button(active ? 'Resume test' : completed ? 'Retake test' : 'Start test', 'button primary', () => start(id));
+      begin.id = `begin-test-${id}`;
       begin.disabled = !pack;
       actions.append(begin);
       if (pack && completed) actions.append(button('View last score', 'button secondary', () => results(id, completed)));
+      if (pack && active) resets.push(button(`Reset TEST-${id}`, 'button secondary', () => requestReset(id, active.id)));
       card.append(summary, actions);
       return card;
     });
     byId('forms').replaceChildren(...cards);
+    byId('reset-actions').replaceChildren(...resets);
+    byId('reset-actions').hidden = resets.length === 0;
     byId('setup-note').hidden = Boolean(pack);
     byId('pack-picker').hidden = Boolean(pack);
+  }
+
+  function requestReset(id, attemptId) {
+    pendingReset = { id, attemptId };
+    byId('reset-title').textContent = `Reset TEST-${id}?`;
+    resetDialog.showModal();
+  }
+
+  function resetAttempt() {
+    if (!pendingReset) return;
+    const { id, attemptId } = pendingReset;
+    const record = currentRecord(id);
+    if (record.active?.id === attemptId) {
+      write(id, { ...record, active: null });
+      byId('announcement').textContent = `TEST-${id} was reset. You can start again.`;
+    }
+    resetDialog.close();
+    home();
+    byId(`begin-test-${id}`).focus();
   }
 
   function start(id) {
@@ -360,6 +386,9 @@
   });
   byId('review').addEventListener('click', () => exam(formId, run, true));
   byId('other-test').addEventListener('click', () => { home(); byId('page-title').scrollIntoView(); });
+  byId('keep-attempt').addEventListener('click', () => resetDialog.close());
+  byId('reset-attempt').addEventListener('click', resetAttempt);
+  resetDialog.addEventListener('close', () => { pendingReset = undefined; });
   addEventListener('storage', event => {
     if (!event.key?.startsWith(savePrefix)) return;
     if (mode === 'setup') home();
@@ -368,6 +397,42 @@
   document.addEventListener('visibilitychange', tick);
   setInterval(tick, 250);
 
+  async function installPack(value) {
+    pack = validatePack(value);
+    let saved = false;
+    try {
+      await accessPack(value);
+      saved = true;
+    } catch {
+      // The test still works in this tab if browser storage is unavailable.
+    }
+    packStatus.textContent = saved ? 'Both tests are ready in this browser.' : 'Both tests are ready for this visit.';
+    home();
+    return saved;
+  }
+
+  async function openPrivatePack(secret) {
+    fileInput.disabled = true;
+    packStatus.textContent = 'Loading both tests…';
+    try {
+      const bytes = Uint8Array.from(atob(secret.replaceAll('-', '+').replaceAll('_', '/')), char => char.charCodeAt(0));
+      const [response, key] = await Promise.all([
+        fetch('zozeck-04-05.pack'),
+        crypto.subtle.importKey('raw', bytes, 'AES-GCM', false, ['decrypt']),
+      ]);
+      if (!response.ok) throw Error('Question pack unavailable');
+      const encrypted = new Uint8Array(await response.arrayBuffer());
+      const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: encrypted.subarray(0, 12) }, key, encrypted.subarray(12));
+      const saved = await installPack(JSON.parse(new TextDecoder().decode(plain)));
+      if (saved) history.replaceState(null, '', location.pathname + location.search);
+    } catch {
+      packStatus.textContent = 'This browser could not load the tests from the link. You can reopen the private link or choose the question pack file.';
+      packStatus.classList.add('error');
+    } finally {
+      fileInput.disabled = false;
+    }
+  }
+
   fileInput.addEventListener('change', async () => {
     const file = fileInput.files[0];
     if (!file) return;
@@ -375,15 +440,7 @@
     packStatus.classList.remove('error');
     try {
       if (file.size > 24 * 1024 * 1024) throw Error('File too large');
-      const value = JSON.parse(await file.text());
-      pack = validatePack(value);
-      try {
-        await accessPack(value);
-        packStatus.textContent = 'Question pack saved on this device.';
-      } catch {
-        packStatus.textContent = 'Question pack loaded for this visit.';
-      }
-      home();
+      await installPack(JSON.parse(await file.text()));
     } catch {
       packStatus.textContent = 'Choose the ZOZECK Tests 04 and 05 question pack in JSON format.';
       packStatus.classList.add('error');
@@ -394,9 +451,13 @@
   });
 
   home();
+  const secret = /^#pack=([A-Za-z0-9_-]{43})$/.exec(location.hash)?.[1];
   accessPack().then(saved => {
     if (!saved || pack) return;
     pack = validatePack(saved);
     home();
-  }).catch(() => {});
+    if (secret) history.replaceState(null, '', location.pathname + location.search);
+  }).catch(() => {}).then(() => {
+    if (!pack && secret) return openPrivatePack(secret);
+  });
 })();

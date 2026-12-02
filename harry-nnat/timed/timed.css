@@ -55,12 +55,15 @@ main { padding-block: clamp(1rem, 3vw, 2.25rem) 3rem; }
 .form-card h2 { font-size: 1.4rem; }
 .form-card p { color: var(--quiet); margin: 0; }
 .form-card p + p { margin-top: .25rem; }
+.reset-actions { display: flex; flex-wrap: wrap; gap: .65rem; margin: 2.4rem 0 1.1rem; padding-top: .95rem; border-top: 1px solid var(--line); }
 .button { display: inline-flex; justify-content: center; align-items: center; min-height: 2.65rem; padding: .42rem .95rem; border-radius: .6rem; border: 1px solid transparent; font-weight: 700; white-space: nowrap; }
 .button:disabled { opacity: .45; }
 .primary { color: white; background: var(--blue); }
 .primary:hover:enabled { background: #07526e; }
 .secondary { color: var(--navy); background: white; border-color: #9db2bd; }
 .secondary:hover:enabled { background: var(--blue-wash); }
+.destructive { background: #8b3031; color: white; }
+.destructive:hover:enabled { background: #722627; }
 .test-heading, .navigator-heading, .question-footer, .question-buttons, .result-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem; }
 .test-heading, .navigator-heading, .question-footer { justify-content: space-between; }
 .test-heading { background: var(--navy); padding: .9rem clamp(.9rem, 2vw, 1.45rem); border-radius: .9rem; color: #e6f4f8; }

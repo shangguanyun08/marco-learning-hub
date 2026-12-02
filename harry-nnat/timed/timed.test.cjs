@@ -2,6 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const { createCipheriv, randomBytes, webcrypto } = require('node:crypto');
 const { JSDOM } = require('jsdom');
 
 const load = name => fs.readFileSync(path.join(__dirname, name), 'utf8');
@@ -12,9 +13,9 @@ const makeForm = answer => Array.from({ length: 48 }, (_, index) => ({
 }));
 const file = { version: 1, forms: { '04': makeForm('B'), '05': makeForm('D') } };
 
-async function open(t, initial = [], now = startTime, imported = file) {
+async function open(t, initial = [], now = startTime, imported = file, privateLink) {
   const { window } = new JSDOM(load('index.html'), {
-    url: 'https://practice.example/harry-nnat/timed/',
+    url: 'https://practice.example/harry-nnat/timed/' + (privateLink?.hash || ''),
     runScripts: 'outside-only',
   });
   t.after(() => window.close());
@@ -25,9 +26,18 @@ async function open(t, initial = [], now = startTime, imported = file) {
   window.Date.now = () => currentTime;
   window.crypto.randomUUID = () => `attempt-at-${currentTime}`;
   window.HTMLElement.prototype.scrollIntoView = () => {};
-  const dialog = get('confirm');
-  dialog.showModal = () => { dialog.open = true; };
-  dialog.close = () => { dialog.open = false; };
+  for (const dialog of document.querySelectorAll('dialog')) {
+    dialog.showModal = () => { dialog.open = true; };
+    dialog.close = () => { dialog.open = false; dialog.dispatchEvent(new window.Event('close')); };
+  }
+  if (privateLink) {
+    window.TextDecoder = TextDecoder;
+    Object.defineProperty(window.crypto, 'subtle', { value: webcrypto.subtle });
+    window.fetch = async url => {
+      assert.equal(url, 'zozeck-04-05.pack');
+      return new Response(privateLink.payload);
+    };
+  }
   for (const [key, value] of initial) window.localStorage.setItem(key, value);
   window.eval(load('timed.js'));
   if (imported) {
@@ -108,4 +118,49 @@ test('early submission prompts about blanks and leaves the other test fresh', as
   page.click('#other-test');
   assert.equal(page.query('.form-card .primary').textContent, 'Start test');
   assert.equal(page.query('.form-card:nth-child(2) .primary').textContent, 'Retake test');
+});
+
+test('reset asks first, clears only the selected active attempt, and keeps earlier scores', async t => {
+  const prefix = 'harry-nnat-timed:zozeck-v1:';
+  const endedAt = startTime - 30 * 60 * 1000;
+  const olderScore = { id: 'older', endedAt, answers: { 0: 'B' } };
+  const active = { id: 'current', startedAt: startTime, deadline: startTime + 30 * 60 * 1000, position: 2, answers: { 0: 'A' }, flags: { 2: true } };
+  const first = JSON.stringify({ active, history: [olderScore] });
+  const other = JSON.stringify({ active: { ...active, id: 'other' }, history: [] });
+  const page = await open(t, [[prefix + '04', first], [prefix + '05', other]]);
+  assert.ok(page.get('forms').nextElementSibling === page.get('reset-actions'));
+  assert.equal(page.get('reset-actions').children.length, 2);
+  page.click('#reset-actions button:first-child');
+  assert.equal(page.get('reset-dialog').open, true);
+  assert.equal(page.text('reset-title'), 'Reset TEST-04?');
+  page.click('#keep-attempt');
+  assert.equal(new Map(page.saved()).get(prefix + '04'), first);
+  page.click('#reset-actions button:first-child');
+  page.click('#reset-attempt');
+  const saved = new Map(page.saved());
+  assert.deepEqual(JSON.parse(saved.get(prefix + '04')), { active: null, history: [olderScore] });
+  assert.equal(saved.get(prefix + '05'), other);
+  assert.equal(page.text('begin-test-04'), 'Retake test');
+  assert.equal(page.text('begin-test-05'), 'Resume test');
+  assert.equal(page.get('reset-actions').children.length, 1);
+  page.click('#begin-test-04');
+  assert.equal(page.text('test-clock'), '30:00');
+  assert.equal(page.text('question-title'), 'Question 1 of 48');
+  assert.equal(page.text('test-progress'), '0 of 48 answered');
+});
+
+test('the private link unlocks both tests without selecting a file or starting a timer', async t => {
+  const key = randomBytes(32);
+  const iv = randomBytes(12);
+  const cipher = createCipheriv('aes-256-gcm', key, iv);
+  const encrypted = Buffer.concat([iv, cipher.update(JSON.stringify(file)), cipher.final(), cipher.getAuthTag()]);
+  const page = await open(t, [], startTime, null, { payload: encrypted, hash: '#pack=' + key.toString('base64url') });
+  for (let count = 0; count < 30 && page.get('begin-test-04').disabled; count++) {
+    await new Promise(resolve => setTimeout(resolve, 10));
+  }
+  assert.equal(page.get('begin-test-04').disabled, false);
+  assert.equal(page.get('begin-test-05').disabled, false);
+  assert.equal(page.get('clock-panel').hidden, true);
+  assert.equal(page.get('pack-picker').hidden, true);
+  assert.deepEqual(page.saved(), []);
 });
