@@ -38,6 +38,7 @@ button:disabled { cursor: default; }
 .clock.ending { color: #852728; background: #fff0e7; }
 main { padding-block: clamp(1rem, 3vw, 2.25rem) 3rem; }
 #setup, #results { max-width: 53rem; }
+#test { scroll-margin-top: 4rem; }
 .intro, .test-source, #result-timestamp { color: var(--quiet); }
 .setup-note { margin-top: 1.2rem; }
 .pack-picker { display: flex; width: max-content; max-width: 100%; }
@@ -94,7 +95,7 @@ legend { color: var(--navy); font-weight: 740; padding: 0; margin-bottom: .4rem;
 .choice { display: grid; grid-template-columns: 2.05rem minmax(0, 1fr); align-items: center; justify-items: start; min-height: 3.25rem; padding: .25rem .5rem; gap: .55rem; border: 1px solid var(--line); border-radius: .6rem; color: var(--navy); background: white; text-align: left; }
 .choice:hover:enabled { border-color: var(--blue); }
 .choice-letter { width: 1.9rem; height: 1.9rem; border: 1px solid #a3b8c2; border-radius: 50%; display: grid; place-items: center; font-size: 1.02rem; font-weight: 740; }
-.choice img { display: block; width: min(100%, 11rem); height: 2.85rem; object-fit: contain; object-position: left center; image-rendering: pixelated; }
+.choice img { display: block; width: min(100%, 11rem); height: clamp(2.9rem, 7.3vh, 3.9rem); object-fit: contain; object-position: left center; image-rendering: pixelated; }
 .choice[aria-pressed="true"], .number-grid .answered { background: var(--blue-wash); border-color: #528fa7; }
 .choice[aria-pressed="true"] .choice-letter { background: var(--blue); border-color: var(--blue); color: white; }
 .choice.correct, .number-grid .correct { background: #e5f4e8; color: #214f34; border-color: #70a782; }

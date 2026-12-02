@@ -189,7 +189,9 @@
       'Green = correct. Red = wrong. White = unanswered.' : 'Blue = answered. Gold corner = flagged.';
     numberButtons = pack[id].map((_, index) => button(String(index + 1), '', () => move(index)));
     byId('number-grid').replaceChildren(...numberButtons);
-    renderQuestion(true);
+    renderQuestion(false);
+    byId('test').scrollIntoView({ block: 'start' });
+    questionTitle.focus({ preventScroll: true });
     tick();
   }
 
