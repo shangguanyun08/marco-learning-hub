@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b4f6c">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Timed NNAT mock tests | Harry’s Learning Hub</title>
+  <link rel="stylesheet" href="timed.css?v=20261201">
+  <script defer src="timed.js?v=20261201"></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-inner">
+      <a href="../">← Harry’s NNAT</a>
+      <span id="test-clock" class="clock" role="timer" aria-label="Time remaining" hidden>30:00</span>
+    </div>
+  </header>
+  <main>
+    <section id="setup" aria-labelledby="page-title">
+      <h1 id="page-title">Timed NNAT mock tests</h1>
+      <p class="intro">You can skip questions, flag them, and come back before time runs out.</p>
+      <p id="setup-note" class="setup-note">Load the question pack on this device to open the two tests.</p>
+      <div id="pack-picker" class="pack-picker">
+        <label for="pack" class="button secondary">Load question pack</label>
+        <input id="pack" type="file" accept=".json,application/json" class="file-input">
+      </div>
+      <p id="pack-status" role="status" class="pack-status"></p>
+      <div id="forms" class="form-grid"></div>
+      <p class="test-source">Timing based on the third-grade NNAT. <a href="https://iusd.org/about/departments/education-services/advanced-learning-and-differentiation/elementary-school" target="_blank" rel="noopener noreferrer">IUSD test information ↗</a></p>
+    </section>
+    <section id="test" hidden aria-label="NNAT test">
+      <div class="test-heading">
+        <div><h1 id="test-title"></h1><p id="test-progress"></p></div>
+        <button type="button" id="finish" class="button secondary">Finish test</button>
+      </div>
+      <div class="workspace">
+        <section class="question-card" aria-labelledby="question-title">
+          <div class="question-heading">
+            <h2 id="question-title" tabindex="-1"></h2>
+            <button type="button" id="flag" class="button secondary" aria-pressed="false">Flag question</button>
+          </div>
+          <div class="diagram"><img id="diagram" alt="Question diagram"></div>
+          <fieldset>
+            <legend>Choose the picture that completes the pattern.</legend>
+            <div id="choices" class="choices"></div>
+          </fieldset>
+          <p id="feedback" class="feedback" hidden></p>
+          <div class="question-buttons">
+            <button type="button" class="button secondary" id="previous">← Previous</button>
+            <button type="button" class="button primary" id="next">Next →</button>
+          </div>
+        </section>
+        <aside class="navigator" aria-labelledby="nav-heading">
+          <h2 id="nav-heading">Question numbers</h2>
+          <div id="number-grid" class="number-grid"></div>
+          <p id="number-legend" class="number-legend">Blue = answered. Gold corner = flagged.</p>
+        </aside>
+      </div>
+    </section>
+    <section id="results" hidden aria-labelledby="results-title">
+      <h1 id="results-title" tabindex="-1"></h1>
+      <p id="results-note" class="intro"></p>
+      <div class="score-grid">
+        <div><strong id="score-right"></strong><span>Correct</span></div>
+        <div><strong id="score-wrong"></strong><span>Wrong</span></div>
+        <div><strong id="score-blank"></strong><span>Unanswered</span></div>
+      </div>
+      <p id="result-timestamp"></p>
+      <div class="result-actions">
+        <button type="button" id="review" class="button primary">Review questions</button>
+        <button type="button" id="other-test" class="button secondary">Back to tests</button>
+      </div>
+    </section>
+    <p id="announcement" class="sr-only" role="status"></p>
+    <dialog id="confirm" aria-labelledby="confirm-title">
+      <h2 id="confirm-title">Finish this test?</h2>
+      <p id="confirm-note"></p>
+      <div class="result-actions">
+        <button type="button" id="continue" class="button secondary" autofocus>Keep working</button>
+        <button type="button" id="submit" class="button primary">Submit test</button>
+      </div>
+    </dialog>
+  </main>
+</body>
+</html>
