@@ -120,6 +120,61 @@
       font-size: 1.32rem;
     }
     .clear:hover { background: var(--accent-light); }
+    .toolbar-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .text-size { position: relative; }
+    .text-size > summary {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      min-height: 48px;
+      padding: 7px 11px;
+      border: 1px solid #adc3be;
+      border-radius: 9px;
+      background: var(--white);
+      color: var(--ink);
+      font-size: .84rem;
+      font-weight: 650;
+      white-space: nowrap;
+      cursor: pointer;
+      list-style: none;
+    }
+    .text-size > summary::-webkit-details-marker { display: none; }
+    .text-size > summary::marker { content: ""; }
+    .text-size > summary::after {
+      content: "";
+      width: 6px;
+      height: 6px;
+      margin-top: -3px;
+      border-right: 1.5px solid var(--accent);
+      border-bottom: 1.5px solid var(--accent);
+      transform: rotate(45deg);
+    }
+    .text-size[open] > summary::after { transform: translateY(3px) rotate(225deg); }
+    .text-size-options {
+      position: absolute;
+      z-index: 3;
+      top: calc(100% + 6px);
+      right: 0;
+      display: grid;
+      width: 166px;
+      gap: 2px;
+      padding: 5px;
+      background: var(--white);
+      border: 1px solid #adc3be;
+      border-radius: 9px;
+      box-shadow: 0 4px 14px #173c4620;
+    }
+    .text-size-options button {
+      border: 0;
+      border-radius: 5px;
+      background: transparent;
+      padding: 7px 9px;
+      text-align: left;
+    }
+    .text-size-options button:hover, .text-size-options button[aria-pressed="true"] {
+      color: var(--accent);
+      background: var(--accent-light);
+    }
     .languages {
       display: inline-flex;
       gap: 3px;
@@ -193,6 +248,7 @@
       grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr);
       align-items: baseline;
       gap: 22px;
+      font-size: calc(1rem * var(--reading-scale, 1));
       min-height: 47px;
       padding: 12px 54px 12px 21px;
       cursor: pointer;
@@ -232,11 +288,12 @@
       background: #fafcf9;
       border-top: 1px solid #e3ede8;
       border-left: 3px solid #8cbfaf;
+      font-size: calc(1rem * var(--reading-scale, 1));
       line-height: 1.65;
     }
     .reading-body p { max-width: 75ch; margin: 0; }
     .reading-body p + p { margin-top: 8px; }
-    .reading-body .reading-label { color: var(--accent); font-size: .8rem; font-weight: 660; }
+    .reading-body .reading-label { color: var(--accent); font-size: .8em; font-weight: 660; }
     .reading-label span { color: var(--muted); font-weight: 450; white-space: nowrap; }
     body[data-language="zh"] .dual > .en, body[data-language="en"] .dual > .zh { display: none; }
     body[data-language="en"] .volume-link .en { font-size: .88rem; margin: 0; }
@@ -255,7 +312,7 @@
       .layout { grid-template-columns: minmax(0, 1fr); padding-top: 23px; }
       .sidebar { display: none; }
       .mobile-volume { display: block; grid-column: 1; grid-row: 2; }
-      .languages { grid-column: 2; grid-row: 2; }
+      .toolbar-actions { grid-column: 2; grid-row: 2; }
       .search-wrap { grid-column: 1 / -1; }
     }
     @media (max-width: 540px) {
@@ -270,11 +327,9 @@
       .volume-count { font-size: .73rem; }
       .question-title { grid-template-columns: 1fr; gap: 3px; padding-inline: 14px 47px; }
       .read-indicator { right: 12px; }
-    }
-    @media (max-width: 420px) {
       .tools { grid-template-columns: minmax(0, 1fr); }
       .mobile-volume { grid-column: 1; grid-row: 2; }
-      .languages { grid-column: 1; grid-row: 3; justify-self: start; }
+      .toolbar-actions { grid-column: 1; grid-row: 3; }
     }
     @media print {
       .sidebar, .tools, .results, .skip { display: none !important; }
@@ -363,10 +418,21 @@
           <option value="volume-17">Disasters and Preparedness · 灾难与防护</option>
           <option value="volume-18">Plants · 植物</option>
         </select>
-        <div class="languages" role="group" aria-label="Display language">
-          <button type="button" data-language="both" aria-pressed="true">Both</button>
-          <button type="button" data-language="zh" aria-pressed="false" lang="zh-Hans">中文</button>
-          <button type="button" data-language="en" aria-pressed="false">English</button>
+        <div class="toolbar-actions">
+          <div class="languages" role="group" aria-label="Display language">
+            <button type="button" data-language="both" aria-pressed="true">Both</button>
+            <button type="button" data-language="zh" aria-pressed="false" lang="zh-Hans">中文</button>
+            <button type="button" data-language="en" aria-pressed="false">English</button>
+          </div>
+          <details class="text-size" id="text-size">
+            <summary>Text size</summary>
+            <div class="text-size-options" role="group" aria-label="Text size options">
+              <button type="button" data-scale="0.9" aria-pressed="false">Small</button>
+              <button type="button" data-scale="1" aria-pressed="true">Default</button>
+              <button type="button" data-scale="1.25" aria-pressed="false">Large</button>
+              <button type="button" data-scale="1.5" aria-pressed="false">Extra large</button>
+            </div>
+          </details>
         </div>
       </div>
 
@@ -4696,6 +4762,49 @@
         }
       });
     }
+
+    const textSize = document.querySelector("#text-size");
+    const textSizeToggle = textSize.querySelector("summary");
+    const sizeButtons = Array.from(textSize.querySelectorAll("button"));
+    const sizePreference = "whys-reading-text-size";
+
+    function setTextSize(scale) {
+      document.body.style.setProperty("--reading-scale", scale);
+      for (const button of sizeButtons) {
+        button.setAttribute("aria-pressed", String(button.dataset.scale === scale));
+      }
+    }
+
+    try {
+      const storedSize = localStorage.getItem(sizePreference);
+      if (sizeButtons.some(button => button.dataset.scale === storedSize)) setTextSize(storedSize);
+    } catch {
+      // The controls still work when storage is unavailable.
+    }
+
+    for (const button of sizeButtons) {
+      button.addEventListener("click", () => {
+        const scale = button.dataset.scale;
+        setTextSize(scale);
+        try {
+          localStorage.setItem(sizePreference, scale);
+        } catch {
+          // Keep the selection for this visit.
+        }
+        textSize.open = false;
+        textSizeToggle.focus();
+      });
+    }
+
+    textSize.addEventListener("keydown", event => {
+      if (event.key === "Escape" && textSize.open) {
+        textSize.open = false;
+        textSizeToggle.focus();
+      }
+    });
+    document.addEventListener("click", event => {
+      if (textSize.open && !textSize.contains(event.target)) textSize.open = false;
+    });
 
     tools.hidden = false;
   </script>
