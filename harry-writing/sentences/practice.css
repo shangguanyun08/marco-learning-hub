@@ -19,4 +19,8 @@
 .sentence-page #history-list details{margin:6px 0 0;padding:6px 0 0;border:0}
 .sentence-page #history-list p{white-space:pre-wrap}
 .sentence-links{display:flex;flex-wrap:wrap;gap:14px;margin:10px 0 0;font-size:13px}
+.moment-cue{margin:0 0 16px;padding:9px 12px;border-left:3px solid #d3b378;background:#faf5e8}
+.writing-tip{margin:2px 0 8px;color:var(--muted);font-size:14px}
+.first-try{margin-left:auto;color:var(--teal);white-space:nowrap}
+.sentence-page details#example summary{font-size:14px;color:var(--teal)}
 @media(max-width:500px){.sentence-page .editor{padding:15px 14px}.sentence-page .topbar{margin-bottom:16px}}

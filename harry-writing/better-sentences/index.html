@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Better Sentence Writing · Harry’s Daily Writing</title>
+  <link rel="stylesheet" href="../style.css">
+  <link rel="stylesheet" href="../sentences/practice.css?v=one-moment">
+  <script defer src="../sentences/practice.js?v=one-moment"></script>
+</head>
+<body data-exercise="one-moment">
+  <main class="shell sentence-page">
+    <nav class="topbar"><a href="../practice/">← Harry’s Daily Writing</a><a href="../sentences/">Sentence Practice</a></nav>
+    <header class="hero"><h1>Better Sentence Writing</h1></header>
+    <section class="editor rewrite" aria-label="One-moment writing practice">
+      <label class="sr-only" for="topic">Choose a prompt</label>
+      <select id="topic"></select>
+      <p id="moment-cue" class="moment-cue"></p>
+      <label for="draft">Write one paragraph in six sentences</label>
+      <p class="writing-tip">Show what someone notices or does. Try two different sentence openings.</p>
+      <textarea id="draft" rows="6" maxlength="1000" aria-describedby="moment-cue"></textarea>
+      <div class="actions">
+        <button id="score" type="button" class="primary" aria-controls="feedback" disabled>Score &amp; feedback</button>
+        <button id="connect" type="button" class="quiet" hidden>Connect AI</button>
+        <strong id="first-try" class="first-try" hidden></strong>
+      </div>
+      <p id="status" class="small" role="status" hidden></p>
+      <section id="feedback" class="feedback" aria-labelledby="feedback-title" aria-live="polite" hidden>
+        <header class="score-heading"><h2 id="feedback-title">Score &amp; feedback</h2><strong id="score-value"></strong></header>
+        <div id="language" hidden><ul id="language-list" class="next-steps"></ul></div>
+        <details id="example" hidden><summary>Show 5/5 example</summary><p id="example-text"></p></details>
+      </section>
+      <details id="history" hidden><summary id="history-title">Saved attempts</summary><div id="history-list"></div></details>
+    </section>
+  </main>
+</body>
+</html>
