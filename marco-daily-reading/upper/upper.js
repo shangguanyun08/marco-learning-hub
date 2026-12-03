@@ -5,6 +5,12 @@
   const workKey = 'marco-upper-reading-v1';
   const typeName = {vocabulary: 'Vocabulary in context', inference: 'Inference'};
   const letters = ['A', 'B', 'C', 'D'];
+  // In these words, the printed hyphen only marks a line break.
+  const splitWords = new Set([
+    'category', 'cockroach', 'cockroaches', 'commonly', 'consider', 'determines',
+    'disqualification', 'elements', 'fiction', 'followed', 'idealism', 'important',
+    'intelligence', 'language', 'modern', 'personnel', 'sufficient'
+  ]);
   const embedded = $('#upper-packet');
   const erbOfficial = window.erbOfficialPractice;
   const params = new URLSearchParams(location.search);
@@ -89,6 +95,10 @@
     const marked = entries.filter(([,r]) => r.checked);
     const right = marked.filter(([q,r]) => q.answer === r.choice).length;
     $('#score').textContent = marked.length + ' / ' + entries.length + ' answered · ' + right + ' correct';
+  }
+
+  function joinsNextLine(line, next) {
+    return !!next && !next.breakBefore && /[\p{L}\p{N}]-$/u.test(line.text) && /^[\p{L}\p{N}]/u.test(next.text);
   }
 
   function makeQuestion(test, passage, q, shared, activate) {
@@ -191,16 +201,38 @@
     if (passage.title) left.append(make('p',passage.title,{class:'passage-title'}));
     const textPanel = make('div','',{class:'passage-text'});
     left.append(textPanel);
-    const lineClass = passage.title ? 'passage-line sentence' : 'passage-line';
+    let paragraph;
     const lines = passage.lines.map((entry,lineIndex) => {
-      const line = make('button','',{class:lineClass,type:'button','aria-pressed':'false',
+      const previousLine = passage.lines[lineIndex-1];
+      const nextLine = passage.lines[lineIndex+1];
+      const continuesWord = !!previousLine && joinsNextLine(previousLine,entry);
+      if (!paragraph || entry.breakBefore) {
+        paragraph = make('p','',{class:'passage-paragraph'});
+        textPanel.append(paragraph);
+      } else if (!continuesWord) {
+        paragraph.append(' ');
+      }
+      const line = make('span','',{class:'passage-line',role:'button',tabindex:'0','aria-pressed':'false',
         'aria-label':entry.number === null ? entry.text : 'Line ' + entry.number + '. ' + entry.text});
-      if (entry.breakBefore) line.classList.add('paragraph-start');
-      if (!passage.title) line.append(make('span',entry.number ?? '',{class:'line-number'}));
-      line.append(make('span',entry.text,{class:'line-text'}));
-      line.addEventListener('click', event => {
+      let text = entry.text;
+      if (joinsNextLine(entry,nextLine)) {
+        const stem = text.match(/(\p{L}+)-$/u)?.[1];
+        const ending = nextLine.text.match(/^\p{L}+/u)?.[0];
+        if (stem && ending && splitWords.has((stem + ending).toLowerCase())) text = text.slice(0,-1) + '\u00ad';
+      }
+      if (entry.number !== null) {
+        if (continuesWord) {
+          const continuation = text.match(/^\S+/u)[0];
+          line.append(continuation, ' ');
+          text = text.slice(continuation.length).trimStart();
+        }
+        line.append(make('sup',entry.number,{class:'line-number','aria-hidden':'true'}),'\u00a0');
+      }
+      line.append(text);
+
+      function highlightLine(event) {
         const {attempt} = active;
-        if (attempt.checked || window.getSelection()?.toString().trim()) return;
+        if (attempt.checked || (event.type === 'click' && window.getSelection()?.toString().trim())) return;
         const previous = attempt.highlight;
         if (event.shiftKey && previous?.length) {
           attempt.highlight = [Math.min(previous[0],lineIndex),Math.max(previous.at(-1),lineIndex)];
@@ -212,8 +244,14 @@
         attempt.highlightEdition = 2;
         activate();
         save();
+      }
+      line.addEventListener('click',highlightLine);
+      line.addEventListener('keydown',event => {
+        if (event.key !== 'Enter' && event.key !== ' ') return;
+        event.preventDefault();
+        if (!event.repeat) highlightLine(event);
       });
-      textPanel.append(line);
+      paragraph.append(line);
       return line;
     });
     const right = make('div','',{class:'passage-questions'});
@@ -234,7 +272,8 @@
         line.classList.toggle('selected',selected);
         line.classList.toggle('supporting-evidence',!!evidence && i >= evidence[0] && i <= evidence[1]);
         line.setAttribute('aria-pressed',selected);
-        line.disabled = !!attempt.checked;
+        line.setAttribute('aria-disabled',!!attempt.checked);
+        line.tabIndex = attempt.checked ? -1 : 0;
       });
       for (const entry of entries) entry.paint(entry === active);
       if (moveToPassage && window.matchMedia?.('(max-width:850px)').matches) {
