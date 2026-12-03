@@ -8,8 +8,8 @@
   <title>Timed NNAT mock tests | Harry’s Learning Hub</title>
   <link rel="stylesheet" href="timed.css?v=20261202-history">
   <script defer src="../sync.js?v=20261202-async"></script>
-  <script defer src="timed-online.js?v=20261202-history"></script>
-  <script defer src="timed.js?v=20261202-history"></script>
+  <script defer src="timed-online.js?v=20261202-attempts"></script>
+  <script defer src="timed.js?v=20261202-attempts"></script>
   <script defer src="../../shared-activity-tracker.js?v=20261202-study-time" data-app-id="harry-nnat-timed-v1" data-course="Timed NNAT Mock Tests" data-subject="reasoning" data-hide-controls></script>
 </head>
 <body>
@@ -31,6 +31,13 @@
       <button type="button" id="retry-pack" class="button secondary" hidden>Try again</button>
       <div id="forms" class="form-grid"></div>
       <div id="reset-actions" class="reset-actions" aria-label="Reset an in-progress test" hidden></div>
+      <div id="switch-progress-panel" class="sync-controls" hidden>
+        <p>You opened a different progress link. Use it to sync this device’s saved attempts with that link.</p>
+        <div class="result-actions">
+          <button type="button" id="keep-progress-link" class="button secondary">Keep current link</button>
+          <button type="button" id="use-progress-link" class="button primary">Use opened link</button>
+        </div>
+      </div>
       <div class="sync-controls">
         <button type="button" id="progress-link-button" class="button secondary" hidden>Sync on another device</button>
         <div id="progress-link-panel" class="progress-link-panel" hidden>

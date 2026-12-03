@@ -464,9 +464,24 @@
     const link = byId('progress-link');
     control.hidden = false;
     control.setAttribute('aria-expanded', 'false');
-    const saved = online.getCode();
-    if (saved) connectProgress(saved);
-    else status('Saved on this device');
+    const { incoming, saved } = online.getCodes();
+    if (incoming && saved && incoming !== saved) {
+      const switchPanel = byId('switch-progress-panel');
+      switchPanel.hidden = false;
+      control.hidden = true;
+      status('Choose a progress link');
+      const selectLink = code => {
+        switchPanel.hidden = true;
+        control.hidden = false;
+        connectProgress(code);
+      };
+      byId('keep-progress-link').addEventListener('click', () => selectLink(saved));
+      byId('use-progress-link').addEventListener('click', () => selectLink(incoming));
+    } else if (incoming || saved) {
+      connectProgress(incoming || saved);
+    } else {
+      status('Saved on this device');
+    }
     control.addEventListener('click', () => {
       if (!syncCode) connectProgress(online.createCode());
       panel.hidden = !panel.hidden;

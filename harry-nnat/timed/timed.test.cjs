@@ -298,7 +298,7 @@ test('offline retakes and timed-out attempts sync automatically once reconnected
   assert.match(peer.text('feedback'), /Your answer B/);
 });
 
-test('an explicitly opened progress link joins the shared history even with a previous saved link', async t => {
+test('a browser with a saved progress link changes groups only after confirmation', async t => {
   const server = progressServer();
   const code = '53b7160a775329d8'.repeat(4);
   const cloud = { hash: '#sync=' + code, fetch: server.fetch };
@@ -310,6 +310,9 @@ test('an explicitly opened progress link joins the shared history even with a pr
 
   const storageKey = 'harry-nnat-timed:zozeck-v1:sync-code';
   const peer = await open(t, [[storageKey, '1'.repeat(64)]], startTime, () => file, cloud);
+  assert.equal(peer.text('sync-status'), 'Choose a progress link');
+  assert.equal(new Map(peer.saved()).get(storageKey), '1'.repeat(64));
+  peer.click('#use-progress-link');
   await until(() => peer.text('sync-status') === 'Synced online');
   assert.equal(new Map(peer.saved()).get(storageKey), code);
   peer.click('#begin-test-05');

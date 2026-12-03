@@ -142,11 +142,11 @@
     return create({ getState, applyState, onStatus, deviceId });
   }
 
-  function getCode() {
+  function getCodes() {
     const incoming = /^#sync=([A-Fa-f0-9]{64})$/.exec(location.hash)?.[1]?.toLowerCase();
     const stored = savedValue('sync-code');
     if (incoming) history.replaceState(null, '', location.pathname + location.search);
-    return incoming || (codePattern.test(stored || '') ? stored : '');
+    return { incoming, saved: codePattern.test(stored || '') ? stored : '' };
   }
 
   function progressLink(code) {
@@ -156,7 +156,7 @@
   }
 
   window.NNATTimedOnline = {
-    connect, track, getCode, progressLink,
+    connect, track, getCodes, progressLink,
     createCode: () => hex(crypto.getRandomValues(new Uint8Array(32))),
     saveCode: code => saveValue('sync-code', code),
   };
