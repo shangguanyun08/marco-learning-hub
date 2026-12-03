@@ -108,6 +108,16 @@
   function currentRecord(id, now = Date.now()) {
     let record = read(id);
     while (record.active && now >= record.active.deadline) record = finishRun(id, record, now);
+    const expired = record.pending?.filter(attempt => now >= attempt.deadline) || [];
+    if (expired.length) {
+      const history = [...record.history, ...expired.map(attempt => ({ ...attempt, endedAt: attempt.deadline, timedOut: true }))];
+      record = {
+        ...record,
+        pending: record.pending.filter(attempt => now < attempt.deadline),
+        history: history.sort((a, b) => a.endedAt - b.endedAt),
+      };
+      write(id, record);
+    }
     return record;
   }
 
@@ -133,9 +143,10 @@
   function home() {
     activateMode('setup');
     const resets = [];
+    const openHistory = new Set(Array.from(byId('forms').querySelectorAll('details[open]'), item => item.dataset.form));
     const cards = formIds.map(id => {
       const { active, history } = currentRecord(id);
-      const completed = history.at(-1);
+      const completed = history.findLast(attempt => !attempt.reset);
       const card = element('article', '', 'form-card');
       const summary = element('div');
       summary.append(element('h2', `ZOZECK TEST-${id}`), element('p', '48 questions · 30 minutes'));
@@ -150,11 +161,32 @@
       if (pack && completed) actions.append(button('View last score', 'button secondary', () => results(id, completed)));
       if (pack && active) resets.push(button(`Reset TEST-${id}`, 'button secondary', () => requestReset(id, active.id)));
       card.append(summary, actions);
+      if (pack && history.length) card.append(attemptHistory(id, history, openHistory.has(id)));
       return card;
     });
     byId('forms').replaceChildren(...cards);
     byId('reset-actions').replaceChildren(...resets);
     byId('reset-actions').hidden = resets.length === 0;
+  }
+
+  function attemptHistory(id, history, open) {
+    const details = element('details', '', 'attempt-history');
+    details.dataset.form = id;
+    details.open = open;
+    const list = element('ul');
+    for (const attempt of history.slice().reverse()) {
+      const date = formatDate.format(attempt.endedAt);
+      const { correct, unanswered } = score(id, attempt);
+      const outcome = attempt.reset ? `Reset · ${questionCount - unanswered} answered` :
+        `${attempt.timedOut ? 'Time ran out' : 'Finished'} · ${correct}/${questionCount}`;
+      const entry = element('li');
+      const view = button(outcome, 'history-attempt', () => results(id, attempt));
+      view.append(element('span', date, 'history-date'));
+      entry.append(view);
+      list.append(entry);
+    }
+    details.append(element('summary', `Attempt history (${history.length})`), list);
+    return details;
   }
 
   function requestReset(id, attemptId) {
@@ -169,8 +201,10 @@
     const record = currentRecord(id);
     if (record.active?.id === attemptId) {
       const [next = null, ...pending] = record.pending || [];
-      write(id, { ...record, active: next, pending, resets: { ...record.resets, [attemptId]: Date.now() } });
-      byId('announcement').textContent = `TEST-${id} was reset. You can start again.`;
+      const endedAt = Date.now();
+      const history = [...record.history, { ...record.active, endedAt, reset: true }];
+      write(id, { ...record, active: next, pending, history, resets: { ...record.resets, [attemptId]: endedAt } });
+      byId('announcement').textContent = `TEST-${id} was reset and saved in Attempt history.`;
     }
     resetDialog.close();
     home();
@@ -336,12 +370,13 @@
     run = completed;
     activateMode('results');
     const { correct, wrong, unanswered } = score(id, completed);
-    byId('results-title').textContent = `TEST-${id} score`;
-    byId('results-note').textContent = completed.timedOut ? 'Time’s up. Your answers were submitted.' : 'Your answers were submitted.';
+    byId('results-title').textContent = `TEST-${id} ${completed.reset ? 'reset attempt' : 'score'}`;
+    byId('results-note').textContent = completed.reset ? 'These answers were saved when the attempt was reset.' :
+      completed.timedOut ? 'Time’s up. Your answers were submitted.' : 'Your answers were submitted.';
     byId('score-right').textContent = `${correct}/48`;
     byId('score-wrong').textContent = wrong;
     byId('score-blank').textContent = unanswered;
-    byId('result-timestamp').textContent = `Finished ${formatDate.format(completed.endedAt)}`;
+    byId('result-timestamp').textContent = `${completed.reset ? 'Reset' : 'Finished'} ${formatDate.format(completed.endedAt)}`;
     byId('results-title').focus();
   }
 
@@ -431,6 +466,7 @@
     control.setAttribute('aria-expanded', 'false');
     const saved = online.getCode();
     if (saved) connectProgress(saved);
+    else status('Saved on this device');
     control.addEventListener('click', () => {
       if (!syncCode) connectProgress(online.createCode());
       panel.hidden = !panel.hidden;
@@ -445,10 +481,8 @@
         link.select();
       }
     });
-    for (const event of ['focus', 'online', 'pageshow']) addEventListener(event, () => sync?.sync());
-    document.addEventListener('visibilitychange', () => {
-      if (!document.hidden) sync?.sync();
-    });
+    for (const event of ['focus', 'online', 'pageshow', 'pagehide']) addEventListener(event, () => sync?.sync());
+    document.addEventListener('visibilitychange', () => sync?.sync());
     setInterval(() => {
       if (!document.hidden) sync?.sync();
     }, 15000);

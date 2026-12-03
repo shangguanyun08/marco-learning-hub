@@ -31,11 +31,13 @@
     }
   }
 
-  function combineAttempt(copies) {
+  function combineAttempt(copies, resetAt) {
     const start = Math.min(...copies.map(copy => copy.startedAt));
     const deadline = Math.min(...copies.map(copy => copy.deadline));
-    const ended = copies.filter(copy => copy.endedAt).sort((a, b) => a.endedAt - b.endedAt)[0];
-    const cutoff = ended?.endedAt ?? deadline;
+    const submitted = copies.filter(copy => copy.endedAt && !copy.reset).sort((a, b) => a.endedAt - b.endedAt)[0];
+    const resetTime = Math.min(resetAt ?? Infinity, ...copies.filter(copy => copy.reset).map(copy => copy.endedAt));
+    const reset = resetTime < (submitted?.endedAt ?? Infinity);
+    const cutoff = reset ? resetTime : submitted?.endedAt ?? deadline;
     const attempt = { id: copies[0].id, startedAt: start, deadline, position: 0, answers: {}, flags: {}, edits: {} };
     const stamps = new Map();
     for (const copy of copies) {
@@ -65,9 +67,12 @@
         }
       }
     }
-    if (ended) {
-      attempt.endedAt = ended.endedAt;
-      attempt.timedOut = ended.timedOut;
+    if (reset) {
+      attempt.endedAt = resetTime;
+      attempt.reset = true;
+    } else if (submitted) {
+      attempt.endedAt = submitted.endedAt;
+      attempt.timedOut = submitted.timedOut;
     }
     return attempt;
   }
@@ -76,14 +81,14 @@
     const attempts = new Map();
     const resets = {};
     for (const record of records) {
-      for (const [id, at] of Object.entries(record.resets || {})) resets[id] = Math.max(resets[id] || 0, at);
+      for (const [id, at] of Object.entries(record.resets || {})) resets[id] = Math.min(resets[id] ?? Infinity, at);
       for (const run of [record.active, ...(record.pending || []), ...record.history]) {
         if (!run) continue;
         if (!attempts.has(run.id)) attempts.set(run.id, []);
         attempts.get(run.id).push(run);
       }
     }
-    const combined = Array.from(attempts.values(), combineAttempt).filter(run => !resets[run.id] || run.endedAt && run.endedAt <= resets[run.id]);
+    const combined = Array.from(attempts, ([id, copies]) => combineAttempt(copies, resets[id]));
     const history = combined.filter(run => run.endedAt).sort((a, b) => a.endedAt - b.endedAt || a.id.localeCompare(b.id));
     const [active = null, ...pending] = combined.filter(run => !run.endedAt).sort((a, b) => b.startedAt - a.startedAt || a.id.localeCompare(b.id));
     return { active, history, pending, resets };
@@ -141,7 +146,7 @@
     const incoming = /^#sync=([A-Fa-f0-9]{64})$/.exec(location.hash)?.[1]?.toLowerCase();
     const stored = savedValue('sync-code');
     if (incoming) history.replaceState(null, '', location.pathname + location.search);
-    return codePattern.test(stored || '') ? stored : incoming || '';
+    return incoming || (codePattern.test(stored || '') ? stored : '');
   }
 
   function progressLink(code) {

@@ -51,6 +51,7 @@ async function open(t, initial = [], now = startTime, fetchQuestions = () => fil
     saved: () => Object.entries(window.localStorage),
     click: selector => query(selector).click(),
     focus: () => window.dispatchEvent(new window.Event('focus')),
+    online: () => window.dispatchEvent(new window.Event('online')),
     setTime(value) {
       currentTime = value;
       document.dispatchEvent(new window.Event('visibilitychange'));
@@ -120,7 +121,7 @@ test('early submission prompts about blanks and leaves the other test fresh', as
   assert.equal(page.query('.form-card:nth-child(2) .primary').textContent, 'Retake test');
 });
 
-test('reset asks first, clears only the selected active attempt, and keeps earlier scores', async t => {
+test('reset asks first and archives the selected attempt alongside earlier scores', async t => {
   const prefix = 'harry-nnat-timed:zozeck-v1:';
   const endedAt = startTime - 30 * 60 * 1000;
   const olderScore = { id: 'older', endedAt, answers: { 0: 'B' } };
@@ -139,12 +140,20 @@ test('reset asks first, clears only the selected active attempt, and keeps earli
   page.click('#reset-attempt');
   const saved = new Map(page.saved());
   assert.deepEqual(JSON.parse(saved.get(prefix + '04')), {
-    active: null, history: [olderScore], pending: [], resets: { current: startTime },
+    active: null, history: [olderScore, { ...active, endedAt: startTime, reset: true }], pending: [],
+    resets: { current: startTime },
   });
   assert.equal(saved.get(prefix + '05'), other);
   assert.equal(page.text('begin-test-04'), 'Retake test');
   assert.equal(page.text('begin-test-05'), 'Resume test');
   assert.equal(page.get('reset-actions').children.length, 1);
+  page.click('.attempt-history summary');
+  assert.match(page.query('.attempt-history summary').textContent, /Attempt history \(2\)/);
+  assert.match(page.query('.attempt-history button').textContent, /Reset · 1 answered/);
+  page.click('.attempt-history button');
+  assert.equal(page.text('results-title'), 'TEST-04 reset attempt');
+  assert.match(page.text('result-timestamp'), /Reset Dec 1, 2026/);
+  page.click('#other-test');
   page.click('#begin-test-04');
   assert.equal(page.text('test-clock'), '30:00');
   assert.equal(page.text('question-title'), 'Question 1 of 48');
@@ -179,10 +188,13 @@ test('retry loads the public questions after a failed request', async t => {
 
 function progressServer() {
   let stored = null;
+  let available = true;
   return {
     clone: () => structuredClone(stored),
+    setAvailable: value => { available = value; },
     async fetch(url, options) {
       assert.match(url, /appId=harry-nnat-2026-11-07-v1$/);
+      if (!available) throw Error('Offline');
       if (options?.method !== 'POST') return {ok: true, json: async () => ({progress: structuredClone(stored)})};
       const {baseVersion, state} = JSON.parse(options.body);
       const accepted = (stored?.version ?? null) === baseVersion;
@@ -248,4 +260,58 @@ test('a synced reset cannot resurrect an older copy of the attempt', async t => 
   await until(() => stale.text('sync-status') === 'Synced online');
   assert.equal(stale.text('begin-test-04'), 'Start test');
   assert.equal(stale.get('reset-actions').hidden, true);
+  assert.match(stale.query('.attempt-history button').textContent, /Reset · 1 answered/);
+});
+
+test('offline retakes and timed-out attempts sync automatically once reconnected', async t => {
+  const server = progressServer();
+  const hash = '#sync=' + 'acf040d94dbbe270'.repeat(4);
+  const cloud = { hash, fetch: server.fetch };
+  const page = await open(t, [], startTime, () => file, cloud);
+  await until(() => page.text('sync-status') === 'Synced online');
+  server.setAvailable(false);
+
+  page.click('#begin-test-04');
+  page.click('#choices .choice-row:nth-child(2) .choice');
+  page.click('#finish');
+  page.click('#submit');
+  page.click('#other-test');
+  page.setTime(startTime + 1000);
+  page.click('#begin-test-04');
+  page.click('#choices .choice-row:nth-child(1) .choice');
+  page.setTime(startTime + 30 * 60 * 1000 + 1000);
+  assert.match(page.text('results-note'), /Time’s up/);
+  await until(() => page.text('sync-status').startsWith('Not synced'));
+  assert.equal(server.clone(), null);
+
+  server.setAvailable(true);
+  page.online();
+  await until(() => page.text('sync-status') === 'Synced online');
+  const peer = await open(t, [], startTime + 31 * 60 * 1000, () => file, cloud);
+  await until(() => peer.text('sync-status') === 'Synced online');
+  const attempts = [...peer.document.querySelectorAll('.attempt-history button')];
+  assert.equal(attempts.length, 2);
+  assert.match(attempts[0].textContent, /Time ran out · 0\/48/);
+  assert.match(attempts[1].textContent, /Finished · 1\/48/);
+  attempts[1].click();
+  peer.click('#review');
+  assert.match(peer.text('feedback'), /Your answer B/);
+});
+
+test('an explicitly opened progress link joins the shared history even with a previous saved link', async t => {
+  const server = progressServer();
+  const code = '53b7160a775329d8'.repeat(4);
+  const cloud = { hash: '#sync=' + code, fetch: server.fetch };
+  const source = await open(t, [], startTime, () => file, cloud);
+  await until(() => source.text('sync-status') === 'Synced online');
+  source.click('#begin-test-05');
+  source.click('#choices .choice-row:nth-child(4) .choice');
+  await until(() => source.text('sync-status') === 'Synced online');
+
+  const storageKey = 'harry-nnat-timed:zozeck-v1:sync-code';
+  const peer = await open(t, [[storageKey, '1'.repeat(64)]], startTime, () => file, cloud);
+  await until(() => peer.text('sync-status') === 'Synced online');
+  assert.equal(new Map(peer.saved()).get(storageKey), code);
+  peer.click('#begin-test-05');
+  assert.equal(peer.text('test-progress'), '1 of 48 answered');
 });
