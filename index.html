@@ -7,7 +7,7 @@
     <meta name="theme-color" content="#0a092d" />
     <title>Marco & Harry Learning Hub</title>
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%234255ff'/%3E%3Cpath d='M16 16h8v13h16V16h8v32h-8V36H24v12h-8z' fill='white'/%3E%3C/svg%3E" />
-    <link rel="stylesheet" href="./styles.css?v=20261202-bilingual-index" />
+    <link rel="stylesheet" href="./styles.css?v=20261202-study-time" />
   </head>
   <body>
     <main class="shell">
@@ -28,7 +28,7 @@
                 <p id="today-log-title">Daily minutes</p>
                 <time id="today-log-date">Loading…</time>
               </div>
-              <span class="today-log-live"><i aria-hidden="true"></i> Live</span>
+              <span class="today-log-live" id="today-log-status">Loading</span>
             </div>
             <div class="today-students">
               <div class="today-student marco">
@@ -507,7 +507,8 @@
         <a href="https://github.com/shangguanyun08">View all repositories on GitHub <span>↗</span></a>
       </footer>
     </main>
-    <script src="./shared-activity-dashboard.js?v=20261107-minutes" defer></script>
+    <script src="./shared-activity-dashboard.js?v=20261202-study-time" defer></script>
+    <script src="./shared-activity-tracker.js?v=20261202-study-time" data-sync-only defer></script>
   <script>
       function revealArchives(){
         if(['#archives','#application','#archive-heading','#harry-archive-heading','#harry-word-meaning','#harry-daily-math','#harry-reading','#harry-daily-vocabulary','#reading-archive-heading','#how-to-live-better-archive','#marco-archive-heading','#marco-word-meaning-2026-11-18','#marco-vr-practice','#marco-vr-word-archive','#marco-combined-word-review','#chinese-reading-heading','#marco-vocabulary-selection','#marco-zozeck-hard-2026'].includes(location.hash)){

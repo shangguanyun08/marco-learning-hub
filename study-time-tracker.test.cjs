@@ -1,7 +1,8 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),{JSDOM}=require('jsdom');
 const source=fs.readFileSync('shared-activity-tracker.js','utf8');
-async function harness({url='https://shangguanyun08.github.io/marco-learning-hub/test/?set=8',appId='marco-math-skill-builder-oct12-v1',offline=false,stored={},focused=true}={}){
- const dom=new JSDOM(`<body><main><h1>Practice</h1><button id="answer">Answer</button><article data-study-subject="words"><button id="word">Word</button></article><article data-study-subject="math"><button id="math">Math</button></article></main><script data-app-id="${appId}"></script></body>`,{url,runScripts:'outside-only'}),w=dom.window;
+async function harness({url='https://shangguanyun08.github.io/marco-learning-hub/test/?set=8',appId='marco-math-skill-builder-oct12-v1',offline=false,stored={},focused=true,syncOnly=false}={}){
+ const trackerAttributes=syncOnly?'data-sync-only':`data-app-id="${appId}"`;
+ const dom=new JSDOM(`<body><main><h1>Practice</h1><button id="answer">Answer</button><article data-study-subject="words"><button id="word">Word</button></article><article data-study-subject="math"><button id="math">Math</button></article></main><script ${trackerAttributes}></script></body>`,{url,runScripts:'outside-only'}),w=dom.window;
  let clock=Date.parse('2026-10-21T03:00:00Z'),visible='visible',tick;const calls=[],NativeDate=w.Date;
  class FakeDate extends NativeDate{constructor(...args){super(...(args.length?args:[clock]));}static now(){return clock;}}
  w.Date=FakeDate;Object.defineProperty(w.document,'visibilityState',{get:()=>visible});Object.defineProperty(w.document,'hasFocus',{value:()=>focused});Object.defineProperty(w.document,'currentScript',{value:w.document.querySelector('script')});w.setInterval=fn=>{tick=fn;};
@@ -27,3 +28,23 @@ test('long device suspension does not count as working; demo never writes',async
 });
 
 test('visible mobile touches record even when hasFocus reports false',async()=>{const t=await harness({focused:false});try{await t.engage();for(let i=0;i<18;i++)await t.advance(10000);assert.equal(seconds(t.calls),180);await t.hide();await t.advance(10000);assert.equal(seconds(t.calls),180);}finally{t.close();}});
+
+test('returning to the hub retries queued time from a practice page without recording hub activity',async()=>{
+ const practice=await harness({offline:true,focused:false});
+ let stored;
+ try{
+  await practice.engage();
+  await practice.advance(8000,false);
+  await practice.hide();
+  stored=practice.snapshot();
+ }finally{practice.close();}
+ const hub=await harness({stored,syncOnly:true,url:'https://shangguanyun08.github.io/marco-learning-hub/'});
+ try{
+  assert.equal(seconds(hub.calls),8);
+  assert.ok(!Object.keys(hub.snapshot()).some(key=>key.startsWith('study-time-v2:')));
+  assert.equal(hub.w.document.getElementById('study-time-status'),null);
+  await hub.engage();
+  await hub.advance(60000);
+  assert.equal(hub.calls.length,1);
+ }finally{hub.close();}
+});

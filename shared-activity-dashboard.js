@@ -7,20 +7,24 @@
   const harryMinutes = document.getElementById("harry-minutes");
   const dateNode = document.getElementById("today-log-date");
   const noteNode = document.getElementById("today-log-note");
+  const statusNode = document.getElementById("today-log-status");
   const historyNode = document.getElementById("activity-history");
   if (!marcoMinutes || !harryMinutes || !dateNode || !noteNode || !historyNode) return;
-  let refreshing = false;
+  let refreshing = false, refreshAgain = false;
 
-  function minutesText(stats) {
+  function minutesText(stats, isToday) {
+    if (isToday && (!stats || stats.hasTimeRecord === false)) return "—";
     if (stats?.hasHistoricalEvidence && !stats.hasTimeRecord) return "—";
     const minutes = Math.max(0, Number(stats?.minutes) || 0);
-    return minutes < 1 && Number(stats?.seconds) > 0 ? "<1" : String(minutes);
+    const seconds = Number(stats?.seconds);
+    return seconds > 0 && seconds < 60 ? "<1" : String(minutes);
   }
 
   function dateKey(now) {
-    return new Intl.DateTimeFormat("en-CA", {
+    const parts = new Intl.DateTimeFormat("en-CA", {
       timeZone: TIME_ZONE, year: "numeric", month: "2-digit", day: "2-digit",
-    }).format(now);
+    }).formatToParts(now);
+    return ["year", "month", "day"].map(type => parts.find(part => part.type === type).value).join("-");
   }
 
   function historyDateLabel(date, isToday) {
@@ -44,11 +48,12 @@
         const cell = document.createElement("span");
         cell.className = "activity-history-stats";
         cell.setAttribute("role", "cell");
-        const value = minutesText(day.students?.[student]);
+        const value = minutesText(day.students?.[student], day.date === today);
         cell.setAttribute("aria-label", `${student}: ${value === "—" ? "minutes not recorded" : value + " minutes"}`);
         const strong = document.createElement("strong");
         strong.textContent = value;
-        cell.append(strong, document.createTextNode(" min"));
+        cell.append(strong);
+        if (value !== "—") cell.append(document.createTextNode(" min"));
         return cell;
       });
       row.append(date, ...cells);
@@ -72,10 +77,18 @@
       if (!days.has(todayKey)) days.set(todayKey, { date: todayKey, students: {} });
       const history = [...days.values()].sort((a, b) => b.date.localeCompare(a.date));
       const today = days.get(todayKey);
-      marcoMinutes.textContent = minutesText(today.students?.Marco);
-      harryMinutes.textContent = minutesText(today.students?.Harry);
+      const marco = minutesText(today.students?.Marco, true);
+      const harry = minutesText(today.students?.Harry, true);
+      marcoMinutes.textContent = marco;
+      harryMinutes.textContent = harry;
       renderHistory(history, todayKey);
-      noteNode.textContent = "Active minutes · Pacific time";
+      noteNode.textContent = marco === "—" || harry === "—"
+        ? "— means no time recorded today · Pacific time"
+        : "Active minutes · Pacific time";
+      if (statusNode) {
+        statusNode.textContent = "Updated";
+        statusNode.setAttribute("data-state", "updated");
+      }
     } catch {
       marcoMinutes.textContent = "—";
       harryMinutes.textContent = "—";
@@ -84,13 +97,28 @@
       empty.textContent = "Minutes unavailable. Retrying automatically.";
       historyNode.replaceChildren(empty);
       noteNode.textContent = "Daily minutes will retry automatically.";
+      if (statusNode) {
+        statusNode.textContent = "Unavailable";
+        statusNode.setAttribute("data-state", "unavailable");
+      }
     } finally {
       refreshing = false;
+      if (refreshAgain) {
+        refreshAgain = false;
+        void refresh();
+      }
     }
   }
 
   refresh();
   window.setInterval(refresh, 30_000);
+  window.addEventListener("study-time-synced", function () {
+    if (refreshing) refreshAgain = true;
+    else void refresh();
+  });
+  window.addEventListener("pageshow", function (event) {
+    if (event.persisted) void refresh();
+  });
   document.addEventListener("visibilitychange", function () {
     if (document.visibilityState === "visible") refresh();
   });

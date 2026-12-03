@@ -1,8 +1,8 @@
 (function installActiveStudyTracker() {
   'use strict';
   if(typeof document==='undefined')return;
-  const script=document.currentScript, appId=script?.dataset.appId;
-  if(!appId||window.MarcoStudyTime||['localhost','127.0.0.1'].includes(location.hostname)||location.protocol==='file:'||new URLSearchParams(location.search).has('demo'))return;
+  const script=document.currentScript, appId=script?.dataset.appId, syncOnly=script?.hasAttribute('data-sync-only');
+  if((!appId&&!syncOnly)||window.MarcoStudyTime||['localhost','127.0.0.1'].includes(location.hostname)||location.protocol==='file:'||new URLSearchParams(location.search).has('demo'))return;
   const API='https://marco-round1-missed-mastery.alexsoton.chatgpt.site/api/shared/study-time';
   const HUB='https://shangguanyun08.github.io/marco-learning-hub/';
   const PREFIX='study-time-v2:', IDLE=600000, TICK=10000;
@@ -37,8 +37,11 @@
   }
   function pending(){
     const all=new Map(memory);
-    try{for(let i=0;i<localStorage.length;i++){const key=localStorage.key(i);if(!key?.startsWith(PREFIX))continue;try{const record=JSON.parse(localStorage.getItem(key));if(Date.parse(record.startedAt)<Date.now()-29*86400000){localStorage.removeItem(key);continue;}all.set(record.id,record);}catch{}}}catch{storageOK=false;}
-    return [...all.values()].slice(0,100);
+    try{for(const key of Object.keys(localStorage)){if(!key.startsWith(PREFIX))continue;try{const record=JSON.parse(localStorage.getItem(key));if(Date.parse(record.startedAt)<Date.now()-29*86400000){localStorage.removeItem(key);continue;}if(record.id&&typeof record.startedAt==='string')all.set(record.id,record);}catch{}}}catch{storageOK=false;}
+    const records=[...all.values()];
+    // A large backlog should still let new practice sync first.
+    if(records.length>100)records.sort((a,b)=>b.startedAt.localeCompare(a.startedAt));
+    return records.slice(0,100);
   }
   function seal(){if(!buffer)return;const record=buffer;buffer=null;memory.set(record.id,record);try{localStorage.setItem(PREFIX+record.id,JSON.stringify(record));}catch{storageOK=false;}}
   function keep(record){
@@ -48,7 +51,15 @@
   function forget(id){memory.delete(id);try{localStorage.removeItem(PREFIX+id);}catch{storageOK=false;}}
   async function flush(){
     seal();if(saving)return;const batch=pending();if(!batch.length){paint();return;}saving=true;
-    try{const response=await fetch(API,{method:'POST',cache:'no-store',keepalive:true,headers:{'content-type':'application/json'},body:JSON.stringify({segments:batch})});if(!response.ok)throw Error('Time sync unavailable');const result=await response.json();if(result.accepted){for(const id of result.ids||[])forget(id);}online=true;}
+    try{
+      const response=await fetch(API,{method:'POST',cache:'no-store',keepalive:true,headers:{'content-type':'application/json'},body:JSON.stringify({segments:batch})});
+      if(!response.ok)throw Error('Time sync unavailable');
+      const result=await response.json();
+      if(!result.accepted||!Array.isArray(result.ids))throw Error('Time sync was not confirmed');
+      for(const id of result.ids)forget(id);
+      online=result.ids.length===batch.length;
+      if(result.ids.length)window.dispatchEvent(new Event('study-time-synced'));
+    }
     catch{online=false;}finally{saving=false;paint();}
   }
   function visible(){return document.visibilityState==='visible';}
@@ -77,13 +88,22 @@
     const link=document.createElement('a');link.href=HUB+'study-time.html';link.textContent='Daily time log';link.style.color='inherit';status.append(caption,toggle,link);document.body.append(status);paint();
   }
   function paint(){if(!caption)return;const active=current&&!paused&&Date.now()-lastEngaged<IDLE;caption.textContent=(paused?'Time recording paused':active?'Recording active study time':'Time recorder ready · allows 10 minutes for reading / paper work')+(online?'':' · Saved here; waiting to sync')+(!storageOK?' · Keep this page open until synced':'');toggle.textContent=paused?'Resume recording':'Pause recording';toggle.setAttribute('aria-pressed',String(paused));}
+  window.addEventListener('online',()=>void flush());
+  window.addEventListener('pageshow',event=>{if(event.persisted)void flush();});
+  if(syncOnly){
+    window.addEventListener('storage',event=>{if(event.newValue&&event.key?.startsWith(PREFIX))void flush();});
+    window.setInterval(()=>void flush(),TICK);
+    void flush();
+    return;
+  }
   window.MarcoStudyTime={flush,pause(){tick();paused=true;current=null;void flush();paint();}};
   ['pointerdown','click','submit','keydown','input','scroll','touchstart'].forEach(name=>window.addEventListener(name,engage,{passive:true,capture:true}));
   document.addEventListener('visibilitychange',()=>{tick();current=null;lastEngaged=0;void flush();});
   window.addEventListener('blur',()=>{tick();current=null;lastEngaged=0;void flush();});
   window.addEventListener('pagehide',()=>{tick();current=null;void flush();});
-  window.addEventListener('online',()=>void flush());
   window.setInterval(()=>{tick();void flush();},TICK);
-  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mount,{once:true});else mount();
+  if(!script.hasAttribute('data-hide-controls')){
+    if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mount,{once:true});else mount();
+  }
   void flush();
 })();

@@ -84,8 +84,10 @@ a { color: inherit; }
 .today-log-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
 .today-log-heading p { margin: 0; color: #30405e; font: 800 12px/1 Manrope, sans-serif; letter-spacing: .1em; text-transform: uppercase; }
 .today-log-heading time { display: block; margin-top: 5px; color: var(--muted); font-size: 12px; }
-.today-log-live { display: inline-flex; align-items: center; gap: 6px; color: #48705e; font-size: 11px; font-weight: 700; }
-.today-log-live i { width: 7px; height: 7px; border-radius: 50%; background: #3bb986; box-shadow: 0 0 0 4px rgba(59,185,134,.12); }
+.today-log-live { display: inline-flex; align-items: center; gap: 6px; color: #59657d; font-size: 11px; font-weight: 700; }
+.today-log-live::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #8894aa; }
+.today-log-live[data-state="updated"] { color: #48705e; }
+.today-log-live[data-state="updated"]::before { background: #3bb986; box-shadow: 0 0 0 4px rgba(59,185,134,.12); }
 .today-students { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
 .today-student { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 9px 12px; padding: 10px 12px; border: 1px solid rgba(82,104,232,.12); border-radius: 13px; background: rgba(240,244,255,.72); }
 .today-student.harry { border-color: rgba(216,123,40,.15); background: rgba(255,247,236,.76); }
@@ -96,7 +98,7 @@ a { color: inherit; }
 .today-student strong { color: var(--ink); font: 800 32px/1 Manrope, sans-serif; }
 .today-student small { font-size: 11px; }
 .today-student b { color: var(--ink); font-weight: 800; }
-.today-log-note { margin: 9px 2px 0; overflow: hidden; color: #7b869b; font-size: 11px; line-height: 1.25; text-overflow: ellipsis; white-space: nowrap; }
+.today-log-note { margin: 9px 2px 0; color: #637087; font-size: 11px; line-height: 1.25; }
 .activity-history-heading { display: grid; grid-template-columns: minmax(100px, 1fr) 105px 105px; gap: 8px; margin: 13px 4px 5px; color: #7b869b; font: 700 10px/1 Manrope, sans-serif; letter-spacing: .08em; text-transform: uppercase; }
 .activity-history-heading span:not(:first-child) { text-align: right; }
 .activity-history { max-height: 132px; overflow-y: auto; border-block: 1px solid rgba(39,57,101,.1); scrollbar-color: rgba(82,104,232,.35) transparent; }
