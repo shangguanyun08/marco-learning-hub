@@ -6,14 +6,17 @@
   <meta name="theme-color" content="#0b4f6c">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://marco-round1-missed-mastery.alexsoton.chatgpt.site; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
   <title>Timed NNAT mock tests | Harry’s Learning Hub</title>
-  <link rel="stylesheet" href="timed.css?v=20261201-public">
-  <script defer src="timed.js?v=20261201-public"></script>
+  <link rel="stylesheet" href="timed.css?v=20261202-sync">
+  <script defer src="../sync.js?v=20261202-async"></script>
+  <script defer src="timed-online.js?v=20261202-sync"></script>
+  <script defer src="timed.js?v=20261202-sync"></script>
   <script defer src="../../shared-activity-tracker.js?v=20261202-study-time" data-app-id="harry-nnat-timed-v1" data-course="Timed NNAT Mock Tests" data-subject="reasoning" data-hide-controls></script>
 </head>
 <body>
   <header class="site-header">
     <div class="header-inner">
       <a href="../">← Harry’s NNAT</a>
+      <span id="sync-status" class="sync-status" role="status"></span>
       <div id="clock-panel" class="clock-panel" hidden>
         <span>Time remaining</span>
         <span id="test-clock" class="clock" role="timer" aria-label="Time remaining">30:00</span>
@@ -28,6 +31,16 @@
       <button type="button" id="retry-pack" class="button secondary" hidden>Try again</button>
       <div id="forms" class="form-grid"></div>
       <div id="reset-actions" class="reset-actions" aria-label="Reset an in-progress test" hidden></div>
+      <div class="sync-controls">
+        <button type="button" id="progress-link-button" class="button secondary" hidden>Sync on another device</button>
+        <div id="progress-link-panel" class="progress-link-panel" hidden>
+          <label for="progress-link">Open this progress link on Harry’s other device.</label>
+          <div>
+            <input id="progress-link" type="url" readonly>
+            <button type="button" id="copy-progress-link" class="button secondary">Copy link</button>
+          </div>
+        </div>
+      </div>
       <p class="test-source">Timing based on the third-grade NNAT. <a href="https://iusd.org/about/departments/education-services/advanced-learning-and-differentiation/elementary-school" target="_blank" rel="noopener noreferrer">IUSD test information ↗</a></p>
     </section>
     <section id="test" hidden aria-label="NNAT test">

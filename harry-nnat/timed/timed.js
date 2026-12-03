@@ -27,6 +27,10 @@
   let choiceButtons = [];
   let eliminateButtons = [];
   let pendingReset;
+  const online = window.NNATTimedOnline;
+  let sync;
+  let syncCode;
+  let awaitingProgress = false;
 
   function element(tag, text, className) {
     const node = document.createElement(tag);
@@ -77,29 +81,34 @@
     return memory.get(id) || { active: null, history: [] };
   }
 
-  function write(id, record) {
+  function write(id, record, publish = true) {
     memory.set(id, record);
-    if (!storageAvailable) return;
-    try {
-      localStorage.setItem(savePrefix + id, JSON.stringify(record));
-    } catch {
-      storageAvailable = false;
-      byId('announcement').textContent = 'Keep this tab open to continue your test.';
+    if (storageAvailable) {
+      try {
+        const value = JSON.stringify(record);
+        if (localStorage.getItem(savePrefix + id) !== value) localStorage.setItem(savePrefix + id, value);
+      } catch {
+        storageAvailable = false;
+        byId('announcement').textContent = 'Keep this tab open to continue your test.';
+      }
     }
+    if (publish && sync) sync.sync();
   }
 
   function finishRun(id, record, now) {
     const active = record.active;
     const endedAt = Math.min(now, active.deadline);
     const finished = { ...active, endedAt, timedOut: now >= active.deadline };
-    const updated = { active: null, history: [...record.history, finished] };
+    const [next = null, ...pending] = record.pending || [];
+    const updated = { ...record, active: next, pending, history: [...record.history, finished] };
     write(id, updated);
     return updated;
   }
 
   function currentRecord(id, now = Date.now()) {
-    const record = read(id);
-    return record.active && now >= record.active.deadline ? finishRun(id, record, now) : record;
+    let record = read(id);
+    while (record.active && now >= record.active.deadline) record = finishRun(id, record, now);
+    return record;
   }
 
   function score(id, completed) {
@@ -136,7 +145,7 @@
       const actions = element('div', '', 'result-actions');
       const begin = button(active ? 'Resume test' : completed ? 'Retake test' : 'Start test', 'button primary', () => start(id));
       begin.id = `begin-test-${id}`;
-      begin.disabled = !pack;
+      begin.disabled = !pack || awaitingProgress;
       actions.append(begin);
       if (pack && completed) actions.append(button('View last score', 'button secondary', () => results(id, completed)));
       if (pack && active) resets.push(button(`Reset TEST-${id}`, 'button secondary', () => requestReset(id, active.id)));
@@ -159,7 +168,8 @@
     const { id, attemptId } = pendingReset;
     const record = currentRecord(id);
     if (record.active?.id === attemptId) {
-      write(id, { ...record, active: null });
+      const [next = null, ...pending] = record.pending || [];
+      write(id, { ...record, active: next, pending, resets: { ...record.resets, [attemptId]: Date.now() } });
       byId('announcement').textContent = `TEST-${id} was reset. You can start again.`;
     }
     resetDialog.close();
@@ -207,7 +217,8 @@
     }
     run = record.active;
     if (action) {
-      action(run);
+      if (online) online.track(run, action, now);
+      else action(run);
       write(formId, record);
     }
     return true;
@@ -365,12 +376,83 @@
   byId('reset-attempt').addEventListener('click', resetAttempt);
   resetDialog.addEventListener('close', () => { pendingReset = undefined; });
   addEventListener('storage', event => {
-    if (!event.key?.startsWith(savePrefix)) return;
+    if (!formIds.some(id => event.key === savePrefix + id)) return;
     if (mode === 'setup') home();
     if (mode === 'test' && event.key === savePrefix + formId && updateTest()) renderIndicators();
   });
   document.addEventListener('visibilitychange', tick);
   setInterval(tick, 250);
+
+  function restoreProgress(records) {
+    let changed = false;
+    for (const [id, record] of records) {
+      if (window.NNATSync.stable(read(id)) === window.NNATSync.stable(record)) continue;
+      write(id, record, false);
+      changed = true;
+    }
+    if (!changed) return;
+    if (mode === 'setup') home();
+    if (mode === 'test' && updateTest()) renderIndicators();
+  }
+
+  function status(message) {
+    byId('sync-status').textContent = message;
+    if (awaitingProgress && message !== 'Syncing…') {
+      awaitingProgress = false;
+      if (mode === 'setup') home();
+    }
+  }
+
+  async function connectProgress(code) {
+    syncCode = code;
+    online.saveCode(code);
+    awaitingProgress = true;
+    status('Syncing…');
+    if (mode === 'setup') home();
+    try {
+      sync = await online.connect({
+        code,
+        records: () => formIds.map(id => [id, read(id)]),
+        restore: restoreProgress,
+        onStatus: status,
+      });
+      sync.sync();
+    } catch {
+      status('Not synced · kept on this device');
+    }
+  }
+
+  function setupProgressLink() {
+    if (!online || location.hostname !== 'shangguanyun08.github.io') return;
+    const control = byId('progress-link-button');
+    const panel = byId('progress-link-panel');
+    const link = byId('progress-link');
+    control.hidden = false;
+    control.setAttribute('aria-expanded', 'false');
+    const saved = online.getCode();
+    if (saved) connectProgress(saved);
+    control.addEventListener('click', () => {
+      if (!syncCode) connectProgress(online.createCode());
+      panel.hidden = !panel.hidden;
+      control.setAttribute('aria-expanded', String(!panel.hidden));
+      if (!panel.hidden) link.value = online.progressLink(syncCode);
+    });
+    byId('copy-progress-link').addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(link.value);
+        byId('announcement').textContent = 'Progress link copied.';
+      } catch {
+        link.select();
+      }
+    });
+    for (const event of ['focus', 'online', 'pageshow']) addEventListener(event, () => sync?.sync());
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) sync?.sync();
+    });
+    setInterval(() => {
+      if (!document.hidden) sync?.sync();
+    }, 15000);
+  }
 
   async function loadQuestions() {
     retryPack.hidden = true;
@@ -391,6 +473,7 @@
 
   retryPack.addEventListener('click', loadQuestions);
   if (/^#pack=/.test(location.hash)) history.replaceState(null, '', location.pathname + location.search);
+  setupProgressLink();
   home();
   loadQuestions();
 })();

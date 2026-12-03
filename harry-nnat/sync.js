@@ -68,11 +68,11 @@
         try{
           let remote=(await request()).progress;
           for(let i=0;i<5;i++){
-            const merged=merge(getState(),remote?.state);applyState(merged);
-            if(stable(merged)===stable(normalize(remote?.state))){onStatus('Synced online');return;}
+            const merged=merge(await getState(),remote?.state);await applyState(merged);
+            if(stable(merged)===stable(normalize(remote?.state))){if(!again)onStatus('Synced online');return;}
             const result=await request({method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({appId:APP_ID,studentName:'Harry',deviceId,state:merged,baseVersion:remote?.version??null,progressScore:score(merged),clientUpdatedAt:new Date().toISOString()})});
             remote=result.progress;
-            if(result.accepted){applyState(merge(getState(),remote.state));onStatus('Synced online');return;}
+            if(result.accepted){await applyState(merge(await getState(),remote.state));if(!again)onStatus('Synced online');return;}
           }
           throw Error('Other device busy');
         }catch{onStatus('Not synced · kept on this device');}

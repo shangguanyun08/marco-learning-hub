@@ -32,6 +32,12 @@ button:disabled { cursor: default; }
 .header-inner, main { max-width: 84rem; margin-inline: auto; padding-inline: clamp(.85rem, 3vw, 2.2rem); }
 .header-inner { min-height: 3.35rem; display: flex; align-items: center; justify-content: space-between; gap: .7rem; padding-block: .45rem; }
 .header-inner a { color: var(--navy); font-weight: 650; }
+.sync-status { margin-left: auto; color: var(--quiet); font-size: .8rem; }
+.sync-status:empty, .sync-controls:not(:has(button:not([hidden]))) { display: none; }
+.sync-controls { margin-block: 1.45rem 1rem; }
+.progress-link-panel { margin-top: .65rem; }
+.progress-link-panel > div { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .3rem; }
+.progress-link-panel input { flex: 1; min-width: 12rem; border: 1px solid var(--line); border-radius: .5rem; padding: .5rem; font: inherit; color: var(--text); }
 .clock-panel { display: flex; align-items: center; gap: .6rem; padding: .2rem .25rem .2rem .75rem; background: var(--blue-wash); border-radius: .65rem; color: var(--navy); font-weight: 700; }
 .clock-panel > span:first-child { font-size: .78rem; }
 .clock { min-width: 4.75rem; padding: .05rem .4rem; border-radius: .45rem; background: white; text-align: center; font-size: 1.32rem; font-variant-numeric: tabular-nums; }

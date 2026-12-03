@@ -2,6 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const { webcrypto } = require('node:crypto');
 const { JSDOM } = require('jsdom');
 
 const load = name => fs.readFileSync(path.join(__dirname, name), 'utf8');
@@ -12,9 +13,10 @@ const makeForm = answer => Array.from({ length: 48 }, (_, index) => ({
 }));
 const file = { version: 1, forms: { '04': makeForm('B'), '05': makeForm('D') } };
 
-async function open(t, initial = [], now = startTime, fetchQuestions = () => file) {
+async function open(t, initial = [], now = startTime, fetchQuestions = () => file, cloud) {
   const { window } = new JSDOM(load('index.html'), {
-    url: 'https://practice.example/harry-nnat/timed/',
+    url: cloud ? 'https://shangguanyun08.github.io/marco-learning-hub/harry-nnat/timed/' + cloud.hash :
+      'https://practice.example/harry-nnat/timed/',
     runScripts: 'outside-only',
   });
   t.after(() => window.close());
@@ -23,17 +25,24 @@ async function open(t, initial = [], now = startTime, fetchQuestions = () => fil
   const query = selector => document.querySelector(selector);
   let currentTime = now;
   window.Date.now = () => currentTime;
-  window.crypto.randomUUID = () => `attempt-at-${currentTime}`;
+  window.crypto.randomUUID = () => webcrypto.randomUUID();
+  window.TextEncoder = TextEncoder;
+  window.TextDecoder = TextDecoder;
+  window.AbortSignal = AbortSignal;
+  Object.defineProperty(window.crypto, 'subtle', { value: webcrypto.subtle });
   window.HTMLElement.prototype.scrollIntoView = () => {};
   for (const dialog of document.querySelectorAll('dialog')) {
     dialog.showModal = () => { dialog.open = true; };
     dialog.close = () => { dialog.open = false; dialog.dispatchEvent(new window.Event('close')); };
   }
-  window.fetch = async url => {
+  window.fetch = async (url, options) => {
+    if (url.startsWith('https://')) return cloud.fetch(url, options);
     assert.equal(url, 'zozeck-04-05.json');
     return { ok: true, json: fetchQuestions };
   };
   for (const [key, value] of initial) window.localStorage.setItem(key, value);
+  window.eval(load('../sync.js'));
+  window.eval(load('timed-online.js'));
   window.eval(load('timed.js'));
   await new Promise(resolve => setImmediate(resolve));
   return {
@@ -41,6 +50,7 @@ async function open(t, initial = [], now = startTime, fetchQuestions = () => fil
     text: id => get(id).textContent,
     saved: () => Object.entries(window.localStorage),
     click: selector => query(selector).click(),
+    focus: () => window.dispatchEvent(new window.Event('focus')),
     setTime(value) {
       currentTime = value;
       document.dispatchEvent(new window.Event('visibilitychange'));
@@ -128,7 +138,9 @@ test('reset asks first, clears only the selected active attempt, and keeps earli
   page.click('#reset-actions button:first-child');
   page.click('#reset-attempt');
   const saved = new Map(page.saved());
-  assert.deepEqual(JSON.parse(saved.get(prefix + '04')), { active: null, history: [olderScore] });
+  assert.deepEqual(JSON.parse(saved.get(prefix + '04')), {
+    active: null, history: [olderScore], pending: [], resets: { current: startTime },
+  });
   assert.equal(saved.get(prefix + '05'), other);
   assert.equal(page.text('begin-test-04'), 'Retake test');
   assert.equal(page.text('begin-test-05'), 'Resume test');
@@ -163,4 +175,77 @@ test('retry loads the public questions after a failed request', async t => {
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(page.get('begin-test-04').disabled, false);
   assert.equal(page.get('retry-pack').hidden, true);
+});
+
+function progressServer() {
+  let stored = null;
+  return {
+    clone: () => structuredClone(stored),
+    async fetch(url, options) {
+      assert.match(url, /appId=harry-nnat-2026-11-07-v1$/);
+      if (options?.method !== 'POST') return {ok: true, json: async () => ({progress: structuredClone(stored)})};
+      const {baseVersion, state} = JSON.parse(options.body);
+      const accepted = (stored?.version ?? null) === baseVersion;
+      if (accepted) stored = { version: (stored?.version || 0) + 1, state };
+      return {ok: true, json: async () => ({accepted, progress: structuredClone(stored)})};
+    },
+  };
+}
+
+async function until(check) {
+  for (let count = 0; count < 100; count++) {
+    if (check()) return;
+    await new Promise(resolve => setTimeout(resolve, 15));
+  }
+  assert.ok(check(), 'Expected the online update to reach the page');
+}
+
+test('older browser-only attempts resume on another device with the original deadline and encrypted answers', async t => {
+  const server = progressServer();
+  const hash = '#sync=' + '0123456789abcdef'.repeat(4);
+  const prefix = 'harry-nnat-timed:zozeck-v1:04';
+  const active = { id: 'existing-attempt', startedAt: startTime, deadline: startTime + 1800000,
+    position: 1, answers: { 0: 'B' }, flags: { 1: true } };
+  const first = await open(t, [[prefix, JSON.stringify({ active, history: [] })]], startTime + 60000, () => file,
+    {hash, fetch: server.fetch});
+  await until(() => first.text('sync-status') === 'Synced online');
+  const data = JSON.stringify(server.clone());
+  assert.match(data, /ciphertext/);
+  assert.doesNotMatch(data, /existing-attempt|answers.*B/);
+
+  const second = await open(t, [], startTime + 120000, () => file, {hash, fetch: server.fetch});
+  await until(() => second.text('sync-status') === 'Synced online');
+  assert.equal(second.text('begin-test-04'), 'Resume test');
+  second.click('#begin-test-04');
+  assert.equal(second.text('question-title'), 'Question 2 of 48');
+  assert.equal(second.text('test-clock'), '28:00');
+  assert.equal(second.text('test-progress'), '1 of 48 answered');
+  assert.match(second.text('flag'), /Flagged/);
+  second.click('#choices .choice-row:nth-child(2) .choice');
+  await until(() => second.text('sync-status') === 'Synced online');
+  first.focus();
+  await until(() => JSON.parse(new Map(first.saved()).get(prefix)).active.answers['1'] === 'B');
+  second.click('#finish');
+  second.click('#submit');
+  await until(() => second.text('sync-status') === 'Synced online');
+  first.focus();
+  await until(() => first.text('begin-test-04') === 'Retake test');
+  assert.match(first.query('.form-card').textContent, /2\/48/);
+});
+
+test('a synced reset cannot resurrect an older copy of the attempt', async t => {
+  const server = progressServer();
+  const hash = '#sync=' + 'fedcba9876543210'.repeat(4);
+  const prefix = 'harry-nnat-timed:zozeck-v1:04';
+  const active = { id: 'to-reset', startedAt: startTime, deadline: startTime + 1800000, position: 0, answers: {0:'A'}, flags: {} };
+  const snapshot = [[prefix, JSON.stringify({active, history: []})]];
+  const first = await open(t, snapshot, startTime + 4000, () => file, {hash, fetch: server.fetch});
+  await until(() => first.text('sync-status') === 'Synced online');
+  first.click('#reset-actions button');
+  first.click('#reset-attempt');
+  await until(() => first.text('sync-status') === 'Synced online');
+  const stale = await open(t, snapshot, startTime + 8000, () => file, {hash, fetch: server.fetch});
+  await until(() => stale.text('sync-status') === 'Synced online');
+  assert.equal(stale.text('begin-test-04'), 'Start test');
+  assert.equal(stale.get('reset-actions').hidden, true);
 });

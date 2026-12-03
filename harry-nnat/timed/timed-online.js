@@ -1,0 +1,158 @@
+(() => {
+  const ids = ['04', '05'];
+  const groups = ['answers', 'flags', 'eliminated'];
+  const prefix = 'harry-nnat-timed:zozeck-v1:';
+  const codePattern = /^[A-Fa-f0-9]{64}$/;
+  const hex = bytes => Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+  const bytesFromHex = code => Uint8Array.from(code.match(/../g), pair => parseInt(pair, 16));
+  const toBase64 = bytes => btoa(Array.from(bytes, byte => String.fromCharCode(byte)).join(''));
+  const fromBase64 = value => Uint8Array.from(atob(value), char => char.charCodeAt(0));
+
+  function savedValue(key) {
+    try { return localStorage.getItem(prefix + key); } catch { return null; }
+  }
+
+  function saveValue(key, value) {
+    try { localStorage.setItem(prefix + key, value); } catch {}
+  }
+
+  function track(attempt, action, time) {
+    const values = attempt => Object.fromEntries(groups.map(name => [name, { ...attempt[name] }]));
+    const before = values(attempt);
+    const position = attempt.position;
+    action(attempt);
+    attempt.edits ??= {};
+    if (position !== attempt.position) attempt.edits.position = time;
+    for (const group of groups) {
+      const after = attempt[group] || {};
+      for (const index of new Set([...Object.keys(before[group]), ...Object.keys(after)])) {
+        if (before[group][index] !== after[index]) attempt.edits[`${group}:${index}`] = time;
+      }
+    }
+  }
+
+  function combineAttempt(copies) {
+    const start = Math.min(...copies.map(copy => copy.startedAt));
+    const deadline = Math.min(...copies.map(copy => copy.deadline));
+    const ended = copies.filter(copy => copy.endedAt).sort((a, b) => a.endedAt - b.endedAt)[0];
+    const cutoff = ended?.endedAt ?? deadline;
+    const attempt = { id: copies[0].id, startedAt: start, deadline, position: 0, answers: {}, flags: {}, edits: {} };
+    const stamps = new Map();
+    for (const copy of copies) {
+      function choose(key, value, set) {
+        const at = copy.edits?.[key] ?? copy.startedAt;
+        const order = JSON.stringify(value ?? null);
+        const current = stamps.get(key);
+        if (at > cutoff || (current && (at < current.at || (at === current.at && order <= current.order)))) return;
+        stamps.set(key, { at, order });
+        attempt.edits[key] = at;
+        set();
+      }
+      choose('position', copy.position, () => { attempt.position = copy.position; });
+      for (const group of groups) {
+        const indices = new Set(Object.keys(copy[group] || {}));
+        for (const key of Object.keys(copy.edits || {})) {
+          if (key.startsWith(group + ':')) indices.add(key.slice(group.length + 1));
+        }
+        for (const index of indices) {
+          const key = `${group}:${index}`;
+          const value = copy[group]?.[index];
+          choose(key, value, () => {
+            attempt[group] ??= {};
+            if (value === undefined) delete attempt[group][index];
+            else attempt[group][index] = value;
+          });
+        }
+      }
+    }
+    if (ended) {
+      attempt.endedAt = ended.endedAt;
+      attempt.timedOut = ended.timedOut;
+    }
+    return attempt;
+  }
+
+  function mergeForm(records) {
+    const attempts = new Map();
+    const resets = {};
+    for (const record of records) {
+      for (const [id, at] of Object.entries(record.resets || {})) resets[id] = Math.max(resets[id] || 0, at);
+      for (const run of [record.active, ...(record.pending || []), ...record.history]) {
+        if (!run) continue;
+        if (!attempts.has(run.id)) attempts.set(run.id, []);
+        attempts.get(run.id).push(run);
+      }
+    }
+    const combined = Array.from(attempts.values(), combineAttempt).filter(run => !resets[run.id] || run.endedAt && run.endedAt <= resets[run.id]);
+    const history = combined.filter(run => run.endedAt).sort((a, b) => a.endedAt - b.endedAt || a.id.localeCompare(b.id));
+    const [active = null, ...pending] = combined.filter(run => !run.endedAt).sort((a, b) => b.startedAt - a.startedAt || a.id.localeCompare(b.id));
+    return { active, history, pending, resets };
+  }
+
+  async function connect({ code, records, restore, onStatus }) {
+    const { create, merge, normalize, stable } = window.NNATSync;
+    const keyBytes = bytesFromHex(code);
+    const key = await crypto.subtle.importKey('raw', keyBytes, 'AES-GCM', false, ['encrypt', 'decrypt']);
+    const digest = await crypto.subtle.digest('SHA-256', keyBytes);
+    const bucket = 'timed-nnat-' + hex(new Uint8Array(digest));
+    const deviceId = savedValue('device') || crypto.randomUUID();
+    saveValue('device', deviceId);
+    const stateOf = drafts => ({ version: 1, articles: Object.keys(drafts).length ? { [bucket]: [{ id: 'attempts', drafts }] } : {} });
+    const draftsOf = state => normalize(state).articles[bucket]?.[0]?.drafts || {};
+    const scope = new TextEncoder().encode(bucket);
+    let drafts = {};
+    try { drafts = draftsOf(JSON.parse(savedValue(bucket))); } catch {}
+    let fingerprint = '';
+    let lastEncrypted;
+
+    async function getState() {
+      const snapshot = Object.fromEntries(records());
+      const next = stable(snapshot);
+      const hasProgress = Object.values(snapshot).some(record => record.active || record.history.length || record.pending?.length || Object.keys(record.resets || {}).length);
+      if (hasProgress && next !== fingerprint) {
+        const iv = crypto.getRandomValues(new Uint8Array(12));
+        const payload = new TextEncoder().encode(next);
+        const cipher = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: scope }, key, payload);
+        const lastTime = Date.parse(drafts[deviceId]?.updatedAt) || 0;
+        lastEncrypted = { iv: toBase64(iv), ciphertext: toBase64(new Uint8Array(cipher)), updatedAt: new Date(Math.max(Date.now(), lastTime + 1)).toISOString() };
+        fingerprint = next;
+      }
+      return lastEncrypted ? merge(stateOf(drafts), stateOf({ [deviceId]: lastEncrypted })) : stateOf(drafts);
+    }
+
+    async function applyState(state) {
+      drafts = draftsOf(state);
+      saveValue(bucket, JSON.stringify(stateOf(drafts)));
+      const snapshots = await Promise.all(Object.values(drafts).map(async draft => {
+        try {
+          const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: fromBase64(draft.iv), additionalData: scope }, key, fromBase64(draft.ciphertext));
+          return JSON.parse(new TextDecoder().decode(plain));
+        } catch { return null; }
+      }));
+      const local = new Map(records());
+      const revisions = ids.map(id => [id, mergeForm([local.get(id), ...snapshots.map(copy => copy?.[id]).filter(Boolean)])]);
+      await restore(revisions);
+    }
+
+    return create({ getState, applyState, onStatus, deviceId });
+  }
+
+  function getCode() {
+    const incoming = /^#sync=([A-Fa-f0-9]{64})$/.exec(location.hash)?.[1]?.toLowerCase();
+    const stored = savedValue('sync-code');
+    if (incoming) history.replaceState(null, '', location.pathname + location.search);
+    return codePattern.test(stored || '') ? stored : incoming || '';
+  }
+
+  function progressLink(code) {
+    const url = new URL(location.href);
+    url.hash = 'sync=' + code;
+    return url.href;
+  }
+
+  window.NNATTimedOnline = {
+    connect, track, getCode, progressLink,
+    createCode: () => hex(crypto.getRandomValues(new Uint8Array(32))),
+    saveCode: code => saveValue('sync-code', code),
+  };
+})();
