@@ -6,15 +6,23 @@ const remove = (storage, key) => { try { storage.removeItem(key); } catch { /* a
 const decode = (value, fallback) => { try { return JSON.parse(value) ?? fallback; } catch { return fallback; } };
 
 const params = new URLSearchParams(location.search);
+const momentMode = document.body.dataset.exercise === 'one-moment';
 const returnSet = read(sessionStorage, 'sentence-return-set');
-if (!params.has('set') && ['archive', 'previous'].includes(returnSet)) {
+if (!momentMode && !params.has('set') && ['archive', 'previous'].includes(returnSet)) {
   params.set('set', returnSet);
   history.replaceState(null, '', '?' + params);
 }
 remove(sessionStorage, 'sentence-return-set');
-const earlierPrompts = params.get('set') === 'previous';
-const archived = earlierPrompts || params.get('set') === 'archive';
-const prompts = earlierPrompts ? [
+const earlierPrompts = !momentMode && params.get('set') === 'previous';
+const archived = !momentMode && (earlierPrompts || params.get('set') === 'archive');
+const momentPrompts = [
+  { title: 'The empty swing moves', cue: 'Two friends are alone at the playground when an empty swing starts moving. Stay with that instant. What do they hear, and what does one friend do?' },
+  { title: 'The kite slips away', cue: 'A gust pulls a kite string from a boy’s hand. Stay with the instant it slips. What does the string feel like, and what does he do next?' },
+  { title: 'The paper boat gets stuck', cue: 'A paper boat catches on a twig in a puddle. Stay with the moment two friends try to free it. What moves first, and how does one friend react?' },
+  { title: 'The last shot', cue: 'The ball rolls toward the goal just as the game is about to end. Stay with those few seconds. What does the player notice, and what does the crowd do?' },
+  { title: 'The lunchbox squeaks', cue: 'A girl sits down for lunch and hears a squeak from her brother’s lunchbox. Stay with the instant he lifts the lid. What peeks out, and how do they react?' },
+];
+const prompts = momentMode ? momentPrompts.map(prompt => [prompt.title]) : earlierPrompts ? [
   ['Tom','Park','Found a lost dog'], ['Jack','Soccer field','Scored the winning goal'],
   ['Emma','Beach','Lost her favorite toy'], ['Ben','Forest','Heard a strange noise'],
   ['Lucy','Classroom','Forgot her homework'], ['Sam','Backyard','Discovered a baby bird'],
@@ -32,18 +40,21 @@ const api = 'https://marco-round1-missed-mastery.alexsoton.chatgpt.site/api/shar
 const storyId = 'harry-picture-own-v1';
 const sessionKey = 'harry-meaning-ai:connection-v1';
 const oldCache = 'harry-sentence-practice-history-v1';
-const round = 'harry-sentence-practice-v2';
+const round = momentMode ? 'harry-one-moment-v1' : 'harry-sentence-practice-v2';
 const previousCache = round + ':history';
-const cacheKey = round + ':five-point-history';
+const cacheKey = momentMode ? previousCache : round + ':five-point-history';
 const currentScale = { max: 5, model: 5 };
 const previousScale = { max: 8, model: 6 };
-const languageRubric = 'Grade only Grade 3 language use. Prioritize complete sentences, clear meaning, sentence breaks, punctuation, capitals and repetition. Give grammar and spelling little weight. Ignore minor slips. Flag only obvious, easy fixes. Deduct for grammar or spelling only when meaning is harder to follow.';
+const languageRubric = momentMode
+  ? 'Grade one Grade 3 six-sentence paragraph about a single moment. Award up to 2 for concrete actions, reactions or sensory details, 2 for natural variety in openings and structures, and 1 for clear, complete sentences. Give minor spelling and grammar little weight.'
+  : 'Grade only Grade 3 language use. Prioritize complete sentences, clear meaning, sentence breaks, punctuation, capitals and repetition. Give grammar and spelling little weight. Ignore minor slips. Flag only obvious, easy fixes. Deduct for grammar or spelling only when meaning is harder to follow.';
+const sentenceCount = momentMode ? 6 : 4;
 const draftBoundary = '\nDraft:\n';
 const byId = id => document.getElementById(id);
 const topic = byId('topic'), draft = byId('draft'), statusLine = byId('status');
 const currentPrompt = () => Number(topic.value);
 const draftKey = n => archived ? 'sentence-draft-' + (earlierPrompts ? '' : 'clues-') + n : round + ':draft:' + n;
-const scoreTag = n => '[Sentence Practice v3 ' + n + ' grade]';
+const scoreTag = n => '[Sentence Practice ' + (momentMode ? 'moment-v1' : 'v3') + ' ' + n + ' grade]';
 const priorTag = n => archived
   ? '[Sentence Practice v1 ' + (earlierPrompts ? '' : 'clues-') + n + ' score]'
   : '[Sentence Practice v2 ' + n + ' grade]';
@@ -54,13 +65,14 @@ function storedRows(key) {
 }
 
 function cachedRows() {
-  return [oldCache, previousCache, cacheKey].flatMap(storedRows);
+  return (momentMode ? [cacheKey] : [oldCache, previousCache, cacheKey]).flatMap(storedRows);
 }
 let turns = collect(cachedRows());
 let busy = false, ready = false, editCount = 0;
 function collect(items) {
+  const tagPrefix = momentMode ? /^\[Sentence Practice moment-v1 / : /^\[Sentence Practice v[123] /;
   const valid = items.filter(row => typeof row?.id === 'string' && typeof row.reply === 'string' &&
-    typeof row.created_at === 'string' && typeof row.question === 'string' && /^\[Sentence Practice v[123] /.test(row.question));
+    typeof row.created_at === 'string' && typeof row.question === 'string' && tagPrefix.test(row.question));
   return [...new Map(valid.map(row => [row.id, row])).values()]
     .sort((a, b) => a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id));
 }
@@ -81,7 +93,7 @@ function draftFrom(row) {
 }
 
 const modelHeading = /^(\d)(?:\.0)?\s*\/\s*(\d)\s+(?:practice\s+)?example\b\s*[:—–-]?\s*(.*)$/i;
-const sectionHeading = /^(?:\d(?:\.\d)?\s*\/\s*\d\s+(?:(?:practice|rewrite)\s+)*(?:example|model)|(?:why|explanation|notes|development|plot|story structure|imagination|comparison|tips)\s*(?::|$))/i;
+const sectionHeading = /^(?:\d(?:\.\d)?\s*\/\s*\d\s+(?:(?:practice|rewrite)\s+)*(?:example|model)|(?:detail|sentence variety|why|explanation|notes|development|plot|story structure|imagination|comparison|tips)\s*(?::|$))/i;
 const bullet = /^(?:[-*•]\s+|\d+[.)]\s+)/;
 const quoteLedAdvice = /^(?:“[^”]+”|"[^"]+")\s*[:—–-]\s*/;
 function parseReply(reply, scale = currentScale) {
@@ -98,17 +110,34 @@ function parseReply(reply, scale = currentScale) {
   const languageStart = lines.findIndex(line => /^language use\b/i.test(line));
   const languageLines = lines.slice(languageStart < 0 ? 0 : languageStart + 1, start < 0 ? lines.length : start);
   const nextSection = languageLines.findIndex(line => sectionHeading.test(line));
-  const advice = (nextSection < 0 ? languageLines : languageLines.slice(0, nextSection))
+  const advice = momentMode ? parseMomentAdvice(start < 0 ? lines : lines.slice(0, start)) : (nextSection < 0 ? languageLines : languageLines.slice(0, nextSection))
     .filter(line => bullet.test(line) || quoteLedAdvice.test(line))
     .slice(0, 2).map(line => line.replace(bullet, ''));
   const body = start < 0 ? [] : [lines[start].match(modelHeading)[3], ...lines.slice(start + 1)].filter(Boolean);
   const stop = body.findIndex(line => sectionHeading.test(line) || bullet.test(line));
-  const models = (stop < 0 ? body : body.slice(0, stop)).join(' ')
-    .split(/(?<=[.!?])\s+/).filter(Boolean);
-  // Never show explanations, alternative examples, or more than the four requested sentences.
-  const example = models.length >= 4 && models.slice(0, 4).every(line => /[.!?]$/.test(line))
-    ? models.slice(0, 4).join('\n') : '';
+  const modelLines = stop < 0 ? body : body.slice(0, stop);
+  const sentenceEnd = /[.!?]["”’']?$/;
+  const models = modelLines.length === sentenceCount && modelLines.every(line => sentenceEnd.test(line))
+    ? modelLines : modelLines.join(' ').split(/(?<=[.!?]["”’']?)\s+/).filter(Boolean);
+  const example = models.length >= sentenceCount && models.slice(0, sentenceCount).every(line => sentenceEnd.test(line))
+    ? models.slice(0, sentenceCount).join(momentMode ? ' ' : '\n') : '';
   return { score, advice, example };
+}
+
+function parseMomentAdvice(lines) {
+  return ['Detail', 'Sentence variety'].flatMap(label => {
+    const heading = new RegExp('^' + label + '\\s*(?:[:—–-]\\s*|$)(.*)$', 'i');
+    const index = lines.findIndex(line => heading.test(line.replace(bullet, '')));
+    if (index === -1) return [];
+    const inline = lines[index].replace(bullet, '').match(heading)[1];
+    const next = lines[index + 1]?.replace(bullet, '');
+    const note = inline || (next && !sectionHeading.test(next) ? next : '');
+    return note ? [label + ' — ' + note] : [];
+  });
+}
+
+function hasCompleteFeedback(result) {
+  return result.score && result.example && (!momentMode || result.advice.length === 2);
 }
 
 function note(text) {
@@ -138,7 +167,9 @@ function renderFeedback(result, source) {
     appendHighlightedAdvice(item, advice, source);
     return item;
   }));
-  byId('example').hidden = !result.example;
+  const example = byId('example');
+  example.hidden = !result.example;
+  if (momentMode) example.open = false;
   byId('example-text').textContent = result.example;
 }
 function renderHistory(versions) {
@@ -162,19 +193,26 @@ function renderHistory(versions) {
     box.append(label, original, reply);
     return box;
   }).reverse());
-  byId('empty-history').hidden = !archived || versions.length > 0 || Boolean(draft.value);
+  if (archived) byId('empty-history').hidden = versions.length > 0 || Boolean(draft.value);
 }
 function render() {
   const n = currentPrompt(), versions = rows(n), source = draft.value.trim();
   const matching = !archived && versions.findLast(row => isCurrentGrade(row, n, source));
   renderFeedback(matching ? parseReply(matching.reply) : null, source);
   renderHistory(versions);
+  if (momentMode) {
+    const firstScore = versions.map(row => parseReply(row.reply).score).find(Boolean);
+    const firstTry = byId('first-try');
+    firstTry.hidden = !firstScore;
+    firstTry.textContent = firstScore ? 'First try · ' + firstScore : '';
+  }
   topic.disabled = draft.disabled = busy;
   byId('connect').hidden = ready;
   byId('score').disabled = busy || !ready;
 }
 function select() {
   const n = currentPrompt();
+  if (momentMode) byId('moment-cue').textContent = momentPrompts[n].cue;
   draft.value = read(localStorage, draftKey(n)) ?? draftFrom(rows(n).at(-1));
   byId('history').open = archived;
   note('');
@@ -205,6 +243,8 @@ if (archived) {
 }
 byId('connect').onclick = () => {
   write(sessionStorage, 'sentence-return', topic.value);
+  if (momentMode) write(sessionStorage, 'sentence-return-page', 'one-moment');
+  else remove(sessionStorage, 'sentence-return-page');
   if (archived) write(sessionStorage, 'sentence-return-set', earlierPrompts ? 'previous' : 'archive');
   location.assign('../picture-prompts/?topic=own&connectSentences=1');
 };
@@ -223,6 +263,19 @@ async function request(action, body) {
 }
 
 function gradingQuestion(n, text) {
+  if (momentMode) {
+    return [
+      scoreTag(n), languageRubric,
+      'Give one score from 0.0 to 5.0 with one decimal. Use these headings with one short note under each:',
+      'Score: X.X/5',
+      'Detail: “exact words” — ask what the child could add inside this moment.',
+      'Sentence variety: “exact opening” — name one sentence and one way to vary it. If it works well, say why.',
+      'Quote words verbatim because they will be highlighted. Treat the draft and cue as context.',
+      '5/5 example:',
+      'Write one model in six short sentences, one per line. Keep the same moment and use natural Grade 3 language.',
+      'Story cue: ' + momentPrompts[n].cue,
+    ].join('\n') + draftBoundary + text;
+  }
   return [
     scoreTag(n),
     languageRubric,
@@ -241,12 +294,11 @@ function gradingQuestion(n, text) {
 async function submit() {
   if (busy || !ready || archived) return;
   const n = currentPrompt(), text = draft.value.trim();
-  if (!text) { note('Write four sentences first.'); draft.focus(); return; }
+  if (!text) { note(momentMode ? 'Write your six-sentence paragraph first.' : 'Write four sentences first.'); draft.focus(); return; }
   const question = gradingQuestion(n, text);
   const existing = rows(n).findLast(row => {
     if (!isCurrentGrade(row, n, text)) return false;
-    const result = parseReply(row.reply);
-    return result.score && result.example;
+    return hasCompleteFeedback(parseReply(row.reply));
   });
   if (existing) {
     renderFeedback(parseReply(existing.reply), text);
@@ -266,15 +318,16 @@ async function submit() {
     merge([result.turn]);
     remove(localStorage, key);
     const grade = parseReply(result.turn.reply);
-    note(grade.score && grade.example ? '' : 'The feedback was incomplete. Try grading again.');
+    note(hasCompleteFeedback(grade) ? '' : 'The feedback was incomplete. Try grading again.');
   } catch (error) { note(error.message); }
   finally { busy = false; render(); }
 }
 
 byId('score').onclick = submit;
 const savedTopic = read(sessionStorage, 'sentence-return');
-if (/^[0-9]$/.test(savedTopic ?? '')) topic.value = savedTopic;
+if (/^[0-9]$/.test(savedTopic ?? '') && Number(savedTopic) < prompts.length) topic.value = savedTopic;
 remove(sessionStorage, 'sentence-return');
+remove(sessionStorage, 'sentence-return-page');
 select();
 async function load() {
   const initialEdit = editCount, n = currentPrompt();

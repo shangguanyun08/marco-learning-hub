@@ -18,8 +18,10 @@ const freshDraft = 'harry-sentence-practice-v2:draft:0';
 const priorDraft = 'sentence-draft-clues-0';
 const settle = async () => { for (let i = 0; i < 8; i++) await new Promise(resolve => setImmediate(resolve)); };
 const response = (data, status = 200) => ({ ok: status === 200, status, json: async () => data });
-function boot({ query = '', storage = {}, work, respond } = {}) {
-  const dom = new JSDOM(html, { url: 'https://example.test/harry-writing/sentences/' + query, runScripts: 'outside-only' });
+function boot({ query = '', storage = {}, work, respond, moments = false } = {}) {
+  const page = moments ? 'better-sentences' : 'sentences';
+  const markup = moments ? fs.readFileSync(path.join(__dirname, page, 'index.html'), 'utf8') : html;
+  const dom = new JSDOM(markup, { url: 'https://example.test/harry-writing/' + page + '/' + query, runScripts: 'outside-only' });
   const w = dom.window, d = w.document, byId = id => d.getElementById(id), calls = [];
   w.AbortSignal = AbortSignal;
   w.localStorage.setItem(session, 'fixture-token');
@@ -169,4 +171,78 @@ test('network retries reuse the request ID and preserve the draft', async () => 
     assert.equal(t.byId('draft').value, text);
     assert.equal(t.byId('example-text').textContent, example);
   } finally { t.close(); }
+});
+
+test('one-moment practice has five separate prompts and keeps its first score across a rewrite', async () => {
+  const paragraph = 'The park fell quiet. The swing moved. Milo jumped back. Milo stared at the chain. His friend grabbed his hand. They stayed still.';
+  const model = [
+    'The park fell quiet.',
+    'When the swing creaked, Milo jumped back.',
+    'The chain scraped against the metal bar.',
+    'Milo stared at the empty seat.',
+    'His friend squeezed his hand.',
+    'Neither of them moved.',
+  ];
+  const scoredTurns = [];
+  const t = boot({
+    moments: true,
+    storage: { [freshDraft]: 'The four-sentence session has its own draft.' },
+    respond: (body, count) => {
+      const turn = {
+        id: body.requestId,
+        question: body.question,
+        reply: [
+          count === 1 ? 'Score: 3.6/5' : 'Score: 4.4/5',
+          'Detail: “The swing moved” — What sound did you hear as it moved?',
+          'Sentence variety:',
+          '- “Milo stared” — Try starting sentence 4 with When.',
+          '5/5 example:',
+          ...model,
+        ].join('\n'),
+        created_at: new Date(Date.UTC(2026, 11, 3, 20, count)).toISOString(),
+      };
+      scoredTurns.push(turn);
+      return response({ turn });
+    },
+  });
+  try {
+    await settle();
+    const selector = t.byId('topic');
+    assert.equal(selector.options.length, 5);
+    assert.match(t.byId('moment-cue').textContent, /empty swing/);
+    assert.equal(t.byId('draft').value, '');
+    t.edit(paragraph);
+    t.byId('score').click();
+    await settle();
+    const gradeRequest = t.calls[0].question;
+    assert.match(gradeRequest, /single moment.*up to 2 for concrete.*2 for natural variety.*1 for clear/);
+    assert.match(gradeRequest, /Score: X\.X\/5/);
+    assert.ok(gradeRequest.length - paragraph.length + t.byId('draft').maxLength <= 2000);
+    assert.equal(t.byId('first-try').textContent, 'First try · 3.6/5');
+    assert.equal(t.byId('score-value').textContent, '3.6/5');
+    assert.deepEqual(Array.from(t.byId('language-list').querySelectorAll('mark'), mark => mark.textContent), ['“The swing moved”', '“Milo stared”']);
+    assert.equal(t.byId('example').hidden, false);
+    assert.equal(t.byId('example').open, false);
+    assert.equal(t.byId('example-text').textContent, model.join(' '));
+
+    t.edit(paragraph.replace('jumped back.', 'jumped back when the chain creaked.'));
+    t.byId('score').click();
+    await settle();
+    assert.equal(t.byId('first-try').textContent, 'First try · 3.6/5');
+    assert.equal(t.byId('score-value').textContent, '4.4/5');
+    assert.equal(t.w.localStorage.getItem(freshDraft), 'The four-sentence session has its own draft.');
+    selector.value = '4';
+    selector.dispatchEvent(new t.w.Event('change'));
+    assert.match(t.byId('moment-cue').textContent, /lunchbox/);
+    assert.equal(t.byId('first-try').hidden, true);
+    assert.equal(t.byId('draft').value, '');
+  } finally { t.close(); }
+
+  const reloaded = boot({ moments: true, work: () => response({ chats: [legacy, ...scoredTurns] }) });
+  try {
+    await settle();
+    assert.equal(reloaded.byId('first-try').textContent, 'First try · 3.6/5');
+    assert.equal(reloaded.byId('score-value').textContent, '4.4/5');
+    assert.equal(reloaded.byId('history-title').textContent, 'Saved attempts (2)');
+  } finally { reloaded.close(); }
 });
