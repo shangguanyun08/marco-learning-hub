@@ -22,5 +22,7 @@
 .moment-cue{margin:0 0 16px;padding:9px 12px;border-left:3px solid #d3b378;background:#faf5e8}
 .writing-tip{margin:2px 0 8px;color:var(--muted);font-size:14px}
 .first-try{margin-left:auto;color:var(--teal);white-space:nowrap}
+.advice-groups{list-style:none;margin:8px 0 0;padding:0}
+.advice-groups>li+li{margin-top:12px}
 .sentence-page details#example summary{font-size:14px;color:var(--teal)}
 @media(max-width:500px){.sentence-page .editor{padding:15px 14px}.sentence-page .topbar{margin-bottom:16px}}

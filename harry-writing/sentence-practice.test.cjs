@@ -173,8 +173,8 @@ test('network retries reuse the request ID and preserve the draft', async () => 
   } finally { t.close(); }
 });
 
-test('one-moment practice has five separate prompts and keeps its first score across a rewrite', async () => {
-  const paragraph = 'The park fell quiet. The swing moved. Milo jumped back. Milo stared at the chain. His friend grabbed his hand. They stayed still.';
+test('one-moment practice highlights all three feedback categories and keeps its first score across a rewrite', async () => {
+  const paragraph = 'The park fell quiet the swing moved. Milo jumped back. Milo stared at the chain. As the chain creaked his friend grabbed his hand. They stayed still.';
   const model = [
     'The park fell quiet.',
     'When the swing creaked, Milo jumped back.',
@@ -193,9 +193,13 @@ test('one-moment practice has five separate prompts and keeps its first score ac
         question: body.question,
         reply: [
           count === 1 ? 'Score: 3.6/5' : 'Score: 4.4/5',
-          'Detail: “The swing moved” — What sound did you hear as it moved?',
+          'Detail: “the swing moved” — What sound did you hear as it moved?',
           'Sentence variety:',
           '- “Milo stared” — Try starting sentence 4 with When.',
+          'Language use:',
+          '- “quiet the swing” — Put a period after “quiet”.',
+          '- “As the chain creaked” — Add a comma after this opening.',
+          '- An extra suggestion that should stay hidden.',
           '5/5 example:',
           ...model,
         ].join('\n'),
@@ -215,12 +219,17 @@ test('one-moment practice has five separate prompts and keeps its first score ac
     t.byId('score').click();
     await settle();
     const gradeRequest = t.calls[0].question;
-    assert.match(gradeRequest, /single moment.*up to 2 for concrete.*2 for natural variety.*1 for clear/);
+    assert.match(gradeRequest, /up to 2 points for concrete detail in one moment, 2 for natural sentence variety, and 1 for clear, complete sentences/);
+    assert.match(gradeRequest, /Check periods, commas, run-ons/);
     assert.match(gradeRequest, /Score: X\.X\/5/);
     assert.ok(gradeRequest.length - paragraph.length + t.byId('draft').maxLength <= 2000);
     assert.equal(t.byId('first-try').textContent, 'First try · 3.6/5');
     assert.equal(t.byId('score-value').textContent, '3.6/5');
-    assert.deepEqual(Array.from(t.byId('language-list').querySelectorAll('mark'), mark => mark.textContent), ['“The swing moved”', '“Milo stared”']);
+    assert.deepEqual(Array.from(t.byId('language-list').querySelectorAll('h3'), heading => heading.textContent),
+      ['Detail', 'Sentence variety', 'Language use']);
+    const highlights = ['“the swing moved”', '“Milo stared”', '“quiet the swing”', '“quiet”', '“As the chain creaked”'];
+    assert.deepEqual(Array.from(t.byId('language-list').querySelectorAll('mark'), mark => mark.textContent), highlights);
+    assert.doesNotMatch(t.byId('language-list').textContent, /extra suggestion/);
     assert.equal(t.byId('example').hidden, false);
     assert.equal(t.byId('example').open, false);
     assert.equal(t.byId('example-text').textContent, model.join(' '));
@@ -244,5 +253,6 @@ test('one-moment practice has five separate prompts and keeps its first score ac
     assert.equal(reloaded.byId('first-try').textContent, 'First try · 3.6/5');
     assert.equal(reloaded.byId('score-value').textContent, '4.4/5');
     assert.equal(reloaded.byId('history-title').textContent, 'Saved attempts (2)');
+    assert.match(reloaded.byId('history-list').textContent, /Language use/);
   } finally { reloaded.close(); }
 });
