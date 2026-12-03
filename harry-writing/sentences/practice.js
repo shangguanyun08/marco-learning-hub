@@ -46,7 +46,7 @@ const cacheKey = momentMode ? previousCache : round + ':five-point-history';
 const currentScale = { max: 5, model: 5 };
 const previousScale = { max: 8, model: 6 };
 const languageRubric = momentMode
-  ? 'Grade one Grade 3 six-sentence paragraph about a single moment. Award up to 2 for concrete actions, reactions or sensory details, 2 for natural variety in openings and structures, and 1 for clear, complete sentences. Give minor spelling and grammar little weight.'
+  ? 'Grade one six-sentence Grade 3 paragraph. Give up to 2 points for concrete detail in one moment, 2 for natural sentence variety, and 1 for clear, complete sentences. Give minor grammar and spelling little weight.'
   : 'Grade only Grade 3 language use. Prioritize complete sentences, clear meaning, sentence breaks, punctuation, capitals and repetition. Give grammar and spelling little weight. Ignore minor slips. Flag only obvious, easy fixes. Deduct for grammar or spelling only when meaning is harder to follow.';
 const sentenceCount = momentMode ? 6 : 4;
 const draftBoundary = '\nDraft:\n';
@@ -96,6 +96,12 @@ const modelHeading = /^(\d)(?:\.0)?\s*\/\s*(\d)\s+(?:practice\s+)?example\b\s*[:
 const sectionHeading = /^(?:\d(?:\.\d)?\s*\/\s*\d\s+(?:(?:practice|rewrite)\s+)*(?:example|model)|(?:detail|sentence variety|why|explanation|notes|development|plot|story structure|imagination|comparison|tips)\s*(?::|$))/i;
 const bullet = /^(?:[-*•]\s+|\d+[.)]\s+)/;
 const quoteLedAdvice = /^(?:“[^”]+”|"[^"]+")\s*[:—–-]\s*/;
+const momentHeading = /^(Detail|Sentence variety|Language use)\s*(?:[:—–-]\s*|$)(.*)$/i;
+const momentSections = [
+  { title: 'Detail', limit: 1 },
+  { title: 'Sentence variety', limit: 1 },
+  { title: 'Language use', limit: 2 },
+];
 function parseReply(reply, scale = currentScale) {
   const lines = reply.replace(/\*\*([^*]+)\*\*/g, '$1').split(/\r?\n/).map(line => line.trim()).filter(Boolean);
   const scoreLine = lines.find(line => /^(?:(?:estimated )?practice )?score\b/i.test(line))
@@ -110,34 +116,36 @@ function parseReply(reply, scale = currentScale) {
   const languageStart = lines.findIndex(line => /^language use\b/i.test(line));
   const languageLines = lines.slice(languageStart < 0 ? 0 : languageStart + 1, start < 0 ? lines.length : start);
   const nextSection = languageLines.findIndex(line => sectionHeading.test(line));
-  const advice = momentMode ? parseMomentAdvice(start < 0 ? lines : lines.slice(0, start)) : (nextSection < 0 ? languageLines : languageLines.slice(0, nextSection))
+  const advice = (nextSection < 0 ? languageLines : languageLines.slice(0, nextSection))
     .filter(line => bullet.test(line) || quoteLedAdvice.test(line))
     .slice(0, 2).map(line => line.replace(bullet, ''));
   const body = start < 0 ? [] : [lines[start].match(modelHeading)[3], ...lines.slice(start + 1)].filter(Boolean);
-  const stop = body.findIndex(line => sectionHeading.test(line) || bullet.test(line));
+  const stop = body.findIndex(line => sectionHeading.test(line) || momentHeading.test(line) || bullet.test(line));
   const modelLines = stop < 0 ? body : body.slice(0, stop);
   const sentenceEnd = /[.!?]["”’']?$/;
   const models = modelLines.length === sentenceCount && modelLines.every(line => sentenceEnd.test(line))
     ? modelLines : modelLines.join(' ').split(/(?<=[.!?]["”’']?)\s+/).filter(Boolean);
   const example = models.length >= sentenceCount && models.slice(0, sentenceCount).every(line => sentenceEnd.test(line))
     ? models.slice(0, sentenceCount).join(momentMode ? ' ' : '\n') : '';
-  return { score, advice, example };
+  const sections = momentMode ? parseMomentAdvice(start < 0 ? lines : lines.slice(0, start)) : [];
+  return { score, advice, sections, example };
 }
 
 function parseMomentAdvice(lines) {
-  return ['Detail', 'Sentence variety'].flatMap(label => {
-    const heading = new RegExp('^' + label + '\\s*(?:[:—–-]\\s*|$)(.*)$', 'i');
-    const index = lines.findIndex(line => heading.test(line.replace(bullet, '')));
+  const content = lines.map(line => line.replace(bullet, ''));
+  return momentSections.flatMap(({ title, limit }) => {
+    const index = content.findIndex(line => line.match(momentHeading)?.[1].toLowerCase() === title.toLowerCase());
     if (index === -1) return [];
-    const inline = lines[index].replace(bullet, '').match(heading)[1];
-    const next = lines[index + 1]?.replace(bullet, '');
-    const note = inline || (next && !sectionHeading.test(next) ? next : '');
-    return note ? [label + ' — ' + note] : [];
+    const inline = content[index].match(momentHeading)[2];
+    const rest = content.slice(index + 1);
+    const end = rest.findIndex(line => momentHeading.test(line) || sectionHeading.test(line));
+    const notes = [inline, ...(end < 0 ? rest : rest.slice(0, end))].filter(Boolean).slice(0, limit);
+    return notes.length ? [{ title, notes }] : [];
   });
 }
 
 function hasCompleteFeedback(result) {
-  return result.score && result.example && (!momentMode || result.advice.length === 2);
+  return result.score && result.example && (!momentMode || result.sections.length === momentSections.length);
 }
 
 function note(text) {
@@ -155,18 +163,31 @@ function appendHighlightedAdvice(element, advice, source) {
   }
   element.append(advice.slice(from));
 }
+function adviceItems(advice, source) {
+  return advice.map(note => {
+    const item = document.createElement('li');
+    appendHighlightedAdvice(item, note, source);
+    return item;
+  });
+}
 function renderFeedback(result, source) {
   const feedback = byId('feedback');
   feedback.hidden = !result || !result.score;
   if (feedback.hidden) return;
   byId('score-value').textContent = result.score;
-  byId('language').hidden = !result.advice.length;
   const list = byId('language-list');
-  list.replaceChildren(...result.advice.map(advice => {
+  const items = momentMode ? result.sections.map(({ title, notes }) => {
     const item = document.createElement('li');
-    appendHighlightedAdvice(item, advice, source);
+    const heading = document.createElement('h3');
+    const bullets = document.createElement('ul');
+    heading.textContent = title;
+    bullets.className = 'next-steps';
+    bullets.append(...adviceItems(notes, source));
+    item.append(heading, bullets);
     return item;
-  }));
+  }) : adviceItems(result.advice, source);
+  list.replaceChildren(...items);
+  byId('language').hidden = !items.length;
   const example = byId('example');
   example.hidden = !result.example;
   if (momentMode) example.open = false;
@@ -186,9 +207,12 @@ function renderHistory(versions) {
     original.textContent = source;
     if (archived) appendHighlightedAdvice(reply, row.reply, source);
     else {
-      appendHighlightedAdvice(reply, result.advice.join('\n\n'), source);
+      const advice = momentMode
+        ? result.sections.map(({ title, notes }) => [title, ...notes].join('\n')).join('\n\n')
+        : result.advice.join('\n\n');
+      appendHighlightedAdvice(reply, advice, source);
       const model = result.example ? scale.model + '/' + scale.max + ' example\n' + result.example : '';
-      if (model) reply.append(result.advice.length ? '\n\n' + model : model);
+      if (model) reply.append(advice ? '\n\n' + model : model);
     }
     box.append(label, original, reply);
     return box;
@@ -197,7 +221,7 @@ function renderHistory(versions) {
 }
 function render() {
   const n = currentPrompt(), versions = rows(n), source = draft.value.trim();
-  const matching = !archived && versions.findLast(row => isCurrentGrade(row, n, source));
+  const matching = !archived && versions.findLast(row => momentMode ? draftFrom(row) === source : isCurrentGrade(row, n, source));
   renderFeedback(matching ? parseReply(matching.reply) : null, source);
   renderHistory(versions);
   if (momentMode) {
@@ -266,13 +290,14 @@ function gradingQuestion(n, text) {
   if (momentMode) {
     return [
       scoreTag(n), languageRubric,
-      'Give one score from 0.0 to 5.0 with one decimal. Use these headings with one short note under each:',
+      'Use these headings. Give one decimal from 0.0 to 5.0.',
       'Score: X.X/5',
-      'Detail: “exact words” — ask what the child could add inside this moment.',
-      'Sentence variety: “exact opening” — name one sentence and one way to vary it. If it works well, say why.',
-      'Quote words verbatim because they will be highlighted. Treat the draft and cue as context.',
+      'Detail: one way to add a specific action, sound, or reaction.',
+      'Sentence variety: one way to vary a repeated opening or structure.',
+      'Language use: up to two bullets. Check periods, commas, run-ons, unclear wording, repetition, and capitals. Keep clear long sentences. Flag only obvious spelling or grammar slips.',
+      'Quote exact draft words before each fix. Note a strength if no fix is needed.',
       '5/5 example:',
-      'Write one model in six short sentences, one per line. Keep the same moment and use natural Grade 3 language.',
+      'Write six short sentences, one per line. Keep the same moment. Treat the draft and cue as context.',
       'Story cue: ' + momentPrompts[n].cue,
     ].join('\n') + draftBoundary + text;
   }
