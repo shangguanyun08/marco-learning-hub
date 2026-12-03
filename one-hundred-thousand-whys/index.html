@@ -419,6 +419,78 @@
       .volume-header, .chapter h3 { break-after: avoid; }
       .question { break-inside: avoid; }
     }
+    .science-trigger { margin-top: 14px; }
+    .science-trigger, .science-chat button {
+      border: 1px solid #9bbfba;
+      border-radius: 8px;
+      padding: 7px 12px;
+      background: var(--white);
+      color: var(--accent);
+      font-weight: 650;
+    }
+    .science-trigger:hover, .science-chat button:hover { background: var(--accent-light); }
+    .science-chat {
+      width: min(42rem, calc(100% - 24px));
+      max-height: calc(100dvh - 24px);
+      margin: auto;
+      padding: 0;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      color: var(--ink);
+      background: var(--white);
+      box-shadow: 0 12px 48px #172e3d40;
+    }
+    .science-chat::backdrop { background: #172e3d80; }
+    .science-chat-layout {
+      display: grid;
+      grid-template-rows: auto minmax(48px, 1fr) auto;
+      max-height: calc(100dvh - 26px);
+    }
+    .science-chat-header {
+      display: flex;
+      align-items: start;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 14px 18px;
+      border-bottom: 1px solid var(--line);
+    }
+    .science-chat-header h2 { margin: 0; font-size: 1.15rem; }
+    .science-chat-header p { margin: 3px 0 0; color: var(--muted); overflow-wrap: anywhere; }
+    .science-chat-log {
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      padding: 12px 18px;
+      font-size: calc(1rem * var(--reading-scale, 1));
+    }
+    .science-turn {
+      margin: 0 0 9px;
+      padding: 9px 12px;
+      border-radius: 8px;
+      background: var(--paper);
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+    .science-turn[data-speaker="You"] { background: var(--accent-light); }
+    .science-turn strong { display: block; color: var(--accent); }
+    .science-chat-compose { padding: 12px 18px 16px; border-top: 1px solid var(--line); }
+    .science-chat-compose p { margin: 0 0 8px; color: var(--muted); }
+    .science-chat-compose label { display: block; margin-bottom: 4px; font-weight: 650; }
+    .science-chat-input { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; }
+    .science-chat textarea {
+      flex: 1 1 12rem;
+      width: 100%;
+      min-height: 2.7rem;
+      max-height: 7rem;
+      padding: 8px 10px;
+      border: 1px solid #9bbfba;
+      border-radius: 8px;
+      color: var(--ink);
+      font: inherit;
+      resize: vertical;
+    }
+    .science-chat button[type="submit"] { background: var(--accent); color: var(--white); }
+    .science-chat button:disabled { opacity: .55; cursor: default; }
+    .science-chat #science-status[data-error="true"] { color: #8e311d; }
   </style>
 </head>
 <body id="top" data-language="both">
@@ -5006,6 +5078,248 @@
     });
 
     tools.hidden = false;
+  </script>
+  <dialog class="science-chat" id="science-chat" aria-labelledby="science-chat-title" aria-describedby="science-topic">
+    <div class="science-chat-layout">
+      <header class="science-chat-header">
+        <div>
+          <h2 id="science-chat-title">Science chat</h2>
+          <p id="science-topic"></p>
+        </div>
+        <button type="button" id="science-close">Close</button>
+      </header>
+      <div id="science-log" class="science-chat-log" role="log" aria-label="Conversation" tabindex="0"></div>
+      <div class="science-chat-compose">
+        <p id="science-status" role="status" hidden></p>
+        <div id="science-connect" hidden>
+          <p>Connect to ask AI about this question.</p>
+          <button type="button" id="science-sign-in">Connect AI chat</button>
+          <a href="https://shangguanyun08.github.io/marco-learning-hub/one-hundred-thousand-whys/" id="science-live-link" hidden>Open the Learning Hub</a>
+        </div>
+        <form id="science-compose" hidden>
+          <label for="science-message">Ask a follow-up</label>
+          <div class="science-chat-input">
+            <textarea id="science-message" rows="1" maxlength="1000" placeholder="What would you like to know?" required></textarea>
+            <button type="submit" id="science-send">Send</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </dialog>
+
+  <script>
+  (() => {
+    const service = "https://marco-10-word-meaning-trial.alexsoton.chatgpt.site";
+    const api = "https://marco-round1-missed-mastery.alexsoton.chatgpt.site/api/shared/harry-meaning?action=science-chat";
+    const defaultQuestion = "Can you explain this in more detail and give me an example?";
+    const sessionKey = "whys-science-chat:session";
+    const pairingKey = "whys-science-chat:connect";
+    const live = location.origin === "https://shangguanyun08.github.io";
+    const dialog = document.querySelector("#science-chat");
+    const topic = document.querySelector("#science-topic");
+    const log = document.querySelector("#science-log");
+    const status = document.querySelector("#science-status");
+    const connect = document.querySelector("#science-connect");
+    const connectButton = document.querySelector("#science-sign-in");
+    const form = document.querySelector("#science-compose");
+    const field = document.querySelector("#science-message");
+    const send = document.querySelector("#science-send");
+    const conversations = new Map();
+    let active;
+    let trigger;
+
+    function read(key) {
+      try { return sessionStorage.getItem(key); } catch { return null; }
+    }
+    function write(key, value) {
+      try {
+        if (value) sessionStorage.setItem(key, value);
+        else sessionStorage.removeItem(key);
+        return true;
+      } catch { return false; }
+    }
+
+    let session = live ? read(sessionKey) : null;
+    connectButton.hidden = !live;
+    const liveLink = document.querySelector("#science-live-link");
+    liveLink.hidden = live;
+
+    function buttonFor(details) {
+      const body = details.querySelector(".reading-body");
+      if (!body) return;
+      const existing = body.querySelector(".science-trigger");
+      if (existing) return existing;
+      const button = document.createElement("button");
+      button.className = "science-trigger";
+      button.type = "button";
+      button.textContent = "Explain more with AI";
+      button.setAttribute("aria-haspopup", "dialog");
+      body.append(button);
+      return button;
+    }
+    document.addEventListener("toggle", event => {
+      if (event.target.matches(".question > details.reading[open]")) buttonFor(event.target);
+    }, true);
+    for (const details of document.querySelectorAll(".question > details.reading[open]")) buttonFor(details);
+
+    function appendTurn(speaker, message) {
+      const line = document.createElement("p");
+      const name = document.createElement("strong");
+      line.className = "science-turn";
+      line.dataset.speaker = speaker;
+      name.textContent = speaker;
+      line.append(name, document.createTextNode(message));
+      log.append(line);
+    }
+
+    function updateControls(thread) {
+      connect.hidden = Boolean(session);
+      form.hidden = !session;
+      send.disabled = Boolean(thread.pending);
+      status.hidden = !thread.pending && !thread.error;
+      status.dataset.error = String(Boolean(thread.error));
+      status.textContent = thread.pending ? "AI is writing an explanation…" : thread.error;
+      const kind = thread.pending ? "true" : "false";
+      log.setAttribute("aria-busy", kind);
+    }
+
+    function openChat(button, resume) {
+      const row = button.closest(".question");
+      const english = row.querySelector(".question-title .en").textContent.trim();
+      const chinese = row.querySelector(".question-title .zh").textContent.trim();
+      const body = row.querySelector(".reading-body");
+      if (!conversations.has(row.id)) {
+        conversations.set(row.id, {
+          id: row.id,
+          reference: {
+            question: (english || chinese).slice(0, 420),
+            chinese: chinese.slice(0, 420),
+            summary: Array.from(body.querySelectorAll(":scope > p:not(.reading-label)"), p => p.textContent.trim()).join("\n\n").slice(0, 2400),
+            captions: Array.from(body.querySelectorAll("figcaption"), p => p.textContent.trim()).join("\n").slice(0, 850),
+          },
+          history: [],
+          draft: defaultQuestion,
+          pending: "",
+          error: "",
+        });
+      }
+      active = conversations.get(row.id);
+      trigger = button;
+      if (resume) active.draft = resume;
+      topic.textContent = active.reference.question;
+      liveLink.hash = row.id;
+      log.replaceChildren();
+      for (const turn of active.history) {
+        appendTurn("You", turn.question);
+        appendTurn("AI tutor", turn.answer);
+      }
+      if (active.pending) appendTurn("You", active.pending);
+      field.value = active.pending ? "" : active.draft;
+      updateControls(active);
+      dialog.showModal();
+      log.scrollTop = log.scrollHeight;
+      (session ? field : live ? connectButton : liveLink).focus();
+      if (session && active.history.length === 0 && !active.error && !active.pending) void ask(active);
+    }
+
+    async function ask(thread) {
+      const message = thread.draft.trim();
+      if (!message || !session || thread.pending) return;
+      thread.pending = message;
+      thread.draft = "";
+      thread.error = "";
+      field.value = "";
+      appendTurn("You", message);
+      updateControls(thread);
+      log.scrollTop = log.scrollHeight;
+      const usedSession = session;
+      try {
+        const response = await fetch(api, {
+          method: "POST",
+          credentials: "omit",
+          headers: { authorization: "Bearer " + usedSession, "content-type": "application/json" },
+          body: JSON.stringify({ ...thread.reference, message, history: thread.history.slice(-4) }),
+          signal: AbortSignal.timeout(56000),
+        });
+        if (response.status === 401 && session === usedSession) {
+          session = null;
+          write(sessionKey, null);
+        }
+        const result = await response.json();
+        if (!response.ok || typeof result.answer !== "string" || !result.answer.trim()) {
+          throw new Error(result.error || "AI could not answer. Try again.");
+        }
+        thread.history.push({ question: message, answer: result.answer });
+        if (active === thread && dialog.open) appendTurn("AI tutor", result.answer);
+      } catch (error) {
+        if (!thread.draft) thread.draft = message;
+        thread.error = error instanceof TypeError || error instanceof SyntaxError || error.name === "TimeoutError"
+          ? "AI could not connect. Your message is still here. Try again."
+          : error.message;
+        if (active === thread && dialog.open) {
+          log.lastElementChild?.remove();
+          if (!field.value) field.value = thread.draft;
+        }
+      } finally {
+        thread.pending = "";
+        if (active === thread && dialog.open) {
+          updateControls(thread);
+          log.scrollTop = log.scrollHeight;
+        }
+      }
+    }
+
+    document.addEventListener("click", event => {
+      const button = event.target.closest(".science-trigger");
+      if (button) openChat(button);
+    });
+    document.querySelector("#science-close").addEventListener("click", () => dialog.close());
+    dialog.addEventListener("close", () => trigger?.focus({ preventScroll: true }));
+    field.addEventListener("input", () => { if (active) active.draft = field.value; });
+    form.addEventListener("submit", event => {
+      event.preventDefault();
+      if (!active) return;
+      active.draft = field.value;
+      void ask(active);
+    });
+    connectButton.addEventListener("click", () => {
+      if (!active) return;
+      const state = crypto.randomUUID();
+      if (!write(pairingKey, JSON.stringify({ state, id: active.id, draft: active.draft || defaultQuestion }))) {
+        active.error = "Allow browser session storage to connect the chat.";
+        updateControls(active);
+        return;
+      }
+      location.assign(service + "/harry/science-connect?" + new URLSearchParams({ state, question: active.id }));
+    });
+
+    function resumeConnection() {
+      const fragment = new URLSearchParams(location.hash.slice(1));
+      if (!live || !fragment.has("science_session")) return;
+      const id = fragment.get("question") || "";
+      const token = fragment.get("science_session") || "";
+      const row = /^q-\d{4}$/.test(id) ? document.getElementById(id) : null;
+      history.replaceState(null, "", location.pathname + location.search + (row ? "#" + id : ""));
+      let pairing;
+      try { pairing = JSON.parse(read(pairingKey)); } catch { /* A stale connection can be started again. */ }
+      if (row && pairing?.id === id && pairing.state === fragment.get("science_state") &&
+          /^[\w.-]{20,2048}$/.test(token)) {
+        write(pairingKey, null);
+        session = token;
+        write(sessionKey, session);
+        const details = row.querySelector("details.reading");
+        details.open = true;
+        row.scrollIntoView({ block: "start" });
+        openChat(buttonFor(details), pairing.draft);
+      }
+    }
+    resumeConnection();
+    window.addEventListener("hashchange", resumeConnection);
+    if (/^#q-\d{4}$/.test(location.hash)) {
+      const details = document.getElementById(location.hash.slice(1))?.querySelector("details.reading");
+      if (details) details.open = true;
+    }
+  })();
   </script>
 </body>
 </html>
