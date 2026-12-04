@@ -142,7 +142,7 @@ test('a first miss enables one second try and the dashboard keeps the first-try 
 
 test('early submission prompts about blanks and leaves the other test fresh', async t => {
   const page = await open(t);
-  page.click('.form-card:nth-child(2) .primary');
+  page.click('#begin-test-05');
   page.click('#choices .choice-row:nth-child(4) .choice');
   page.click('#check-answer');
   page.click('#finish');
@@ -157,7 +157,7 @@ test('early submission prompts about blanks and leaves the other test fresh', as
   assert.match(page.text('result-save-status'), /saved on this browser/);
   page.click('#other-test');
   assert.equal(page.query('.form-card .primary').textContent, 'Start test');
-  assert.equal(page.query('.form-card:nth-child(2) .primary').textContent, 'Retake test');
+  assert.equal(page.text('begin-test-05'), 'Retake test');
 });
 
 test('reset asks first and archives the selected attempt alongside earlier scores', async t => {
@@ -206,7 +206,9 @@ test('the ordinary public URL loads both complete tests in a fresh browser', asy
   const page = await open(t, [], startTime, () => data);
   assert.equal(page.get('begin-test-04').disabled, false);
   assert.equal(page.get('begin-test-05').disabled, false);
-  assert.equal(page.get('begin-test-04-retake').disabled, false);
+  assert.equal(page.get('begin-test-04-retake').disabled, true);
+  assert.deepEqual([...page.document.querySelectorAll('.form-card h2')].map(node => node.textContent),
+    ['ZOZECK TEST-04', 'ZOZECK TEST-04 Retake', 'ZOZECK TEST-05']);
   assert.equal(page.get('clock-panel'), null);
   assert.equal(page.query('input[type="file"]'), null);
   assert.deepEqual(page.saved(), []);
@@ -318,6 +320,14 @@ test('offline retakes sync separately with first and second tries after reconnec
   page.click('#begin-test-04');
   page.click('#choices .choice-row:nth-child(2) .choice');
   page.click('#check-answer');
+  page.click('#next');
+  page.click('#choices .choice-row:nth-child(1) .choice');
+  page.click('#check-answer');
+  page.click('#choices .choice-row:nth-child(2) .choice');
+  page.click('#check-answer');
+  page.click('#number-grid button:nth-child(4)');
+  page.click('#choices .choice-row:nth-child(4) .choice');
+  page.click('#check-answer');
   page.click('#finish');
   page.click('#submit');
   page.click('#other-test');
@@ -325,9 +335,15 @@ test('offline retakes sync separately with first and second tries after reconnec
   assert.equal(page.text('begin-test-04-retake'), 'Start retake');
   page.click('#begin-test-04-retake');
   assert.equal(page.text('test-title'), 'ZOZECK TEST-04 Retake');
-  assert.equal(page.text('test-progress'), 'First try 0/48 · 0 checked');
+  assert.equal(page.text('test-progress'), 'First try 0/2 · 0 checked');
+  assert.deepEqual([...page.document.querySelectorAll('#number-grid button')].map(node => node.textContent), ['2', '4']);
+  assert.equal(page.text('original-question'), 'Original TEST-04 question 2');
   page.click('#choices .choice-row:nth-child(1) .choice');
   page.click('#check-answer');
+  page.click('#choices .choice-row:nth-child(2) .choice');
+  page.click('#check-answer');
+  page.click('#next');
+  assert.equal(page.text('original-question'), 'Original TEST-04 question 4');
   page.click('#choices .choice-row:nth-child(2) .choice');
   page.click('#check-answer');
   page.click('#finish');
@@ -345,11 +361,32 @@ test('offline retakes sync separately with first and second tries after reconnec
   const original = peer.query('.attempt-history[data-form="04"] button');
   const retake = peer.query('.attempt-history[data-form="04-retake"] button');
   assert.match(original.textContent, /Finished · First try 1\/48/);
-  assert.match(retake.textContent, /Finished · First try 0\/48/);
+  assert.match(retake.textContent, /Finished · First try 1\/2/);
   retake.click();
   assert.equal(peer.text('score-retry'), '1');
   peer.click('#review');
   assert.match(peer.text('feedback'), /First try A · Second try B · Correct answer B/);
+});
+
+test('a retake starts from the latest original score and keeps its saved question list', async t => {
+  const prefix = 'harry-nnat-timed:zozeck-v1:';
+  const completed = (id, endedAt, answers) => ({ id, startedAt: endedAt - 60000, endedAt, answers, flags: {} });
+  const old = completed('old', startTime - 120000, { 0: 'A' });
+  const latest = completed('latest', startTime - 60000, { 0: 'B', 3: 'A', 7: 'C' });
+  const source = JSON.stringify({ active: null, history: [old, latest] });
+  const page = await open(t, [[prefix + '04', source]]);
+  page.click('#begin-test-04-retake');
+  assert.deepEqual([...page.document.querySelectorAll('#number-grid button')].map(node => node.textContent), ['4', '8']);
+  page.click('#next');
+  page.click('#choices .choice-row:nth-child(2) .choice');
+  page.click('#check-answer');
+  const newSource = completed('newest', startTime + 1000, { 16: 'D' });
+  const reopened = await open(t, [...page.saved(), [prefix + '04', JSON.stringify({ active: null, history: [old, latest, newSource] })]],
+    startTime + 2000);
+  reopened.click('#begin-test-04-retake');
+  assert.equal(reopened.text('original-question'), 'Original TEST-04 question 8');
+  assert.equal(reopened.text('test-progress'), 'First try 1/2 · 1 checked');
+  assert.deepEqual([...reopened.document.querySelectorAll('#number-grid button')].map(node => node.textContent), ['4', '8']);
 });
 
 test('the result receipt depends on server confirmation for that attempt', async t => {

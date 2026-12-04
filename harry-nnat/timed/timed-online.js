@@ -1,5 +1,5 @@
 (() => {
-  const ids = ['04', '05', '04-retake'];
+  const ids = ['04', '04-retake', '05'];
   const groups = ['answers', 'flags', 'eliminated'];
   const prefix = 'harry-nnat-timed:zozeck-v1:';
   const codePattern = /^[A-Fa-f0-9]{64}$/;
@@ -45,6 +45,14 @@
     const attempt = { id: copies[0].id, startedAt: start, position: 0, answers: {}, flags: {}, edits: {} };
     if (Number.isFinite(deadline)) attempt.deadline = deadline;
     if (practice) attempt.practice = true;
+    const scopeTime = copy => copy.edits?.questionIndices ?? copy.startedAt;
+    const scoped = copies.filter(copy => copy.questionIndices).sort((a, b) =>
+      scopeTime(a) - scopeTime(b) || JSON.stringify(a.questionIndices).localeCompare(JSON.stringify(b.questionIndices)))[0];
+    const questionKey = JSON.stringify(scoped?.questionIndices);
+    if (scoped) {
+      attempt.questionIndices = scoped.questionIndices;
+      attempt.edits.questionIndices = scopeTime(scoped);
+    }
     const stamps = new Map();
     for (const copy of copies) {
       function choose(key, value, set) {
@@ -56,7 +64,9 @@
         attempt.edits[key] = at;
         set();
       }
-      choose('position', copy.position, () => { attempt.position = copy.position; });
+      if (JSON.stringify(copy.questionIndices) === questionKey) {
+        choose('position', copy.position, () => { attempt.position = copy.position; });
+      }
       for (const group of groups) {
         const indices = new Set(Object.keys(copy[group] || {}));
         for (const key of Object.keys(copy.edits || {})) {
