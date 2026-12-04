@@ -94,7 +94,7 @@
     return { active, history, pending, resets };
   }
 
-  async function connect({ code, records, restore, onStatus }) {
+  async function connect({ code, records, restore, onStatus, onConfirmed }) {
     const { create, merge, normalize, stable } = window.NNATSync;
     const keyBytes = bytesFromHex(code);
     const key = await crypto.subtle.importKey('raw', keyBytes, 'AES-GCM', false, ['encrypt', 'decrypt']);
@@ -125,27 +125,41 @@
       return lastEncrypted ? merge(stateOf(drafts), stateOf({ [deviceId]: lastEncrypted })) : stateOf(drafts);
     }
 
-    async function applyState(state) {
-      drafts = draftsOf(state);
-      saveValue(bucket, JSON.stringify(stateOf(drafts)));
-      const snapshots = await Promise.all(Object.values(drafts).map(async draft => {
+    async function decryptDrafts(draftsToRead) {
+      return Promise.all(Object.values(draftsToRead).map(async draft => {
         try {
           const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: fromBase64(draft.iv), additionalData: scope }, key, fromBase64(draft.ciphertext));
           return JSON.parse(new TextDecoder().decode(plain));
         } catch { return null; }
       }));
+    }
+
+    async function applyState(state) {
+      drafts = draftsOf(state);
+      saveValue(bucket, JSON.stringify(stateOf(drafts)));
+      const snapshots = await decryptDrafts(drafts);
       const local = new Map(records());
       const revisions = ids.map(id => [id, mergeForm([local.get(id), ...snapshots.map(copy => copy?.[id]).filter(Boolean)])]);
       await restore(revisions);
     }
 
-    return create({ getState, applyState, onStatus, deviceId });
+    let confirmedDrafts;
+    return create({
+      getState, applyState, onStatus, deviceId, keepalive: true,
+      async onConfirmed(state) {
+        const confirmed = draftsOf(state);
+        const next = stable(confirmed);
+        if (next === confirmedDrafts) return;
+        const snapshots = await decryptDrafts(confirmed);
+        confirmedDrafts = next;
+        onConfirmed(ids.map(id => [id, mergeForm(snapshots.map(copy => copy?.[id]).filter(Boolean))]), bucket.slice(-8).toUpperCase());
+      },
+    });
   }
 
-  function getCodes() {
+  function getCodes(backupCode) {
     const incoming = /^#sync=([A-Fa-f0-9]{64})$/.exec(location.hash)?.[1]?.toLowerCase();
-    const stored = savedValue('sync-code');
-    if (incoming) history.replaceState(null, '', location.pathname + location.search);
+    const stored = savedValue('sync-code') || backupCode;
     return { incoming, saved: codePattern.test(stored || '') ? stored : '' };
   }
 
@@ -155,8 +169,45 @@
     return url.href;
   }
 
+  function openBackup() {
+    return new Promise(resolve => {
+      if (!window.indexedDB) return resolve(null);
+      const request = indexedDB.open('harry-nnat-timed', 1);
+      request.onupgradeneeded = () => request.result.createObjectStore('progress');
+      request.onerror = request.onblocked = () => resolve(null);
+      request.onsuccess = () => {
+        const db = request.result;
+        db.onversionchange = () => db.close();
+        resolve({
+          read(key) {
+            return new Promise(done => {
+              const transaction = db.transaction('progress');
+              const value = transaction.objectStore('progress').get(key);
+              value.onsuccess = () => done(value.result);
+              value.onerror = () => done(undefined);
+            }).catch(() => undefined);
+          },
+          write(key, value) {
+            return new Promise(done => {
+              const transaction = db.transaction('progress', 'readwrite');
+              const store = transaction.objectStore('progress');
+              transaction.oncomplete = () => done(true);
+              transaction.onabort = () => done(false);
+              if (ids.includes(key)) {
+                const previous = store.get(key);
+                previous.onsuccess = () => store.put(previous.result ? mergeForm([previous.result, value]) : value, key);
+              } else {
+                store.put(value, key);
+              }
+            }).catch(() => false);
+          },
+        });
+      };
+    }).catch(() => null);
+  }
+
   window.NNATTimedOnline = {
-    connect, track, getCodes, progressLink,
+    connect, track, getCodes, progressLink, mergeForm, openBackup,
     createCode: () => hex(crypto.getRandomValues(new Uint8Array(32))),
     saveCode: code => saveValue('sync-code', code),
   };

@@ -30,6 +30,10 @@
   const online = window.NNATTimedOnline;
   let sync;
   let syncCode;
+  let backup;
+  let confirmed = new Map();
+  const backedUp = new Map();
+  const deviceSaves = new Map();
   let awaitingProgress = false;
 
   function element(tag, text, className) {
@@ -71,6 +75,7 @@
           const record = JSON.parse(text);
           if (record && Array.isArray(record.history)) {
             memory.set(id, record);
+            deviceSaves.set(id, record);
             return record;
           }
         }
@@ -87,11 +92,16 @@
       try {
         const value = JSON.stringify(record);
         if (localStorage.getItem(savePrefix + id) !== value) localStorage.setItem(savePrefix + id, value);
+        deviceSaves.set(id, record);
       } catch {
         storageAvailable = false;
         byId('announcement').textContent = 'Keep this tab open to continue your test.';
       }
     }
+    backup?.write(id, record).then(saved => {
+      if (saved) backedUp.set(id, record);
+      updateSaveReceipt();
+    });
     if (publish && sync) sync.sync();
   }
 
@@ -377,7 +387,29 @@
     byId('score-wrong').textContent = wrong;
     byId('score-blank').textContent = unanswered;
     byId('result-timestamp').textContent = `${completed.reset ? 'Reset' : 'Finished'} ${formatDate.format(completed.endedAt)}`;
+    updateSaveReceipt();
     byId('results-title').focus();
+  }
+
+  function containsResult(records) {
+    const match = records.get(formId)?.history.find(attempt => attempt.id === run.id);
+    return match?.endedAt === run.endedAt && Boolean(match.reset) === Boolean(run.reset) &&
+      Object.keys(run.answers).every(index => match.answers[index] === run.answers[index]);
+  }
+
+  function updateSaveReceipt() {
+    if (mode !== 'results') return;
+    const savedOnline = containsResult(confirmed);
+    const savedHere = containsResult(deviceSaves) || containsResult(backedUp);
+    const syncing = byId('sync-status').textContent === 'Syncing…';
+    const receipt = byId('result-save-status');
+    if (savedOnline) receipt.textContent = 'This attempt is saved online.';
+    else if (syncCode && syncing) receipt.textContent = 'Saving this attempt online…';
+    else if (savedHere) receipt.textContent = syncCode ?
+      'This attempt is saved on this browser. It will sync when the connection returns.' :
+      'This attempt is saved on this browser. Link it to see the history on another device.';
+    else receipt.textContent = 'This attempt is only open in this tab. Keep it open while it saves.';
+    byId('retry-sync').hidden = !syncCode || savedOnline || syncing;
   }
 
   function tick() {
@@ -407,6 +439,10 @@
   });
   byId('review').addEventListener('click', () => exam(formId, run, true));
   byId('other-test').addEventListener('click', () => { home(); byId('page-title').scrollIntoView(); });
+  byId('retry-sync').addEventListener('click', () => {
+    if (sync) sync.sync();
+    else if (syncCode) connectProgress(syncCode);
+  });
   byId('keep-attempt').addEventListener('click', () => resetDialog.close());
   byId('reset-attempt').addEventListener('click', resetAttempt);
   resetDialog.addEventListener('close', () => { pendingReset = undefined; });
@@ -432,6 +468,7 @@
 
   function status(message) {
     byId('sync-status').textContent = message;
+    updateSaveReceipt();
     if (awaitingProgress && message !== 'Syncing…') {
       awaitingProgress = false;
       if (mode === 'setup') home();
@@ -441,6 +478,7 @@
   async function connectProgress(code) {
     syncCode = code;
     online.saveCode(code);
+    backup?.write('sync-code', code);
     awaitingProgress = true;
     status('Syncing…');
     if (mode === 'setup') home();
@@ -450,6 +488,11 @@
         records: () => formIds.map(id => [id, read(id)]),
         restore: restoreProgress,
         onStatus: status,
+        onConfirmed(records, group) {
+          confirmed = new Map(records);
+          byId('history-id').textContent = `History ${group}`;
+          updateSaveReceipt();
+        },
       });
       sync.sync();
     } catch {
@@ -457,14 +500,14 @@
     }
   }
 
-  function setupProgressLink() {
+  function setupProgressLink(backupCode) {
     if (!online || location.hostname !== 'shangguanyun08.github.io') return;
     const control = byId('progress-link-button');
     const panel = byId('progress-link-panel');
     const link = byId('progress-link');
     control.hidden = false;
     control.setAttribute('aria-expanded', 'false');
-    const { incoming, saved } = online.getCodes();
+    const { incoming, saved } = online.getCodes(backupCode);
     if (incoming && saved && incoming !== saved) {
       const switchPanel = byId('switch-progress-panel');
       switchPanel.hidden = false;
@@ -475,7 +518,10 @@
         control.hidden = false;
         connectProgress(code);
       };
-      byId('keep-progress-link').addEventListener('click', () => selectLink(saved));
+      byId('keep-progress-link').addEventListener('click', () => {
+        history.replaceState(null, '', location.pathname + location.search);
+        selectLink(saved);
+      });
       byId('use-progress-link').addEventListener('click', () => selectLink(incoming));
     } else if (incoming || saved) {
       connectProgress(incoming || saved);
@@ -483,11 +529,33 @@
       status('Saved on this device');
     }
     control.addEventListener('click', () => {
-      if (!syncCode) connectProgress(online.createCode());
       panel.hidden = !panel.hidden;
       control.setAttribute('aria-expanded', String(!panel.hidden));
-      if (!panel.hidden) link.value = online.progressLink(syncCode);
+      if (!panel.hidden) {
+        byId('share-progress-link').hidden = !syncCode;
+        byId('create-progress-link').hidden = Boolean(syncCode);
+        if (syncCode) link.value = online.progressLink(syncCode);
+      }
     });
+    byId('create-progress-link').addEventListener('click', () => {
+      if (syncCode) return;
+      connectProgress(online.createCode());
+      byId('create-progress-link').hidden = true;
+      byId('share-progress-link').hidden = false;
+      link.value = online.progressLink(syncCode);
+    });
+    byId('open-progress-link').addEventListener('click', () => {
+      const input = byId('existing-progress-link');
+      const code = /#sync=([a-f\d]{64})$/i.exec(input.value.trim())?.[1]?.toLowerCase();
+      if (code) {
+        location.hash = 'sync=' + code;
+        location.reload();
+      } else {
+        input.setCustomValidity('Paste the full progress link from the linked device.');
+        input.reportValidity();
+      }
+    });
+    byId('existing-progress-link').addEventListener('input', event => event.target.setCustomValidity(''));
     byId('copy-progress-link').addEventListener('click', async () => {
       try {
         await navigator.clipboard.writeText(link.value);
@@ -522,7 +590,26 @@
 
   retryPack.addEventListener('click', loadQuestions);
   if (/^#pack=/.test(location.hash)) history.replaceState(null, '', location.pathname + location.search);
-  setupProgressLink();
-  home();
-  loadQuestions();
+  async function initialize() {
+    backup = await online?.openBackup();
+    let savedCode;
+    if (backup) {
+      const [code, ...snapshots] = await Promise.all(['sync-code', ...formIds].map(key => backup.read(key)));
+      savedCode = code;
+      formIds.forEach((id, index) => {
+        const snapshot = snapshots[index];
+        const current = read(id);
+        if (snapshot) {
+          backedUp.set(id, snapshot);
+          write(id, online.mergeForm([current, snapshot]), false);
+        } else if (current.active || current.history.length) {
+          write(id, current, false);
+        }
+      });
+    }
+    setupProgressLink(savedCode);
+    home();
+    loadQuestions();
+  }
+  initialize();
 })();

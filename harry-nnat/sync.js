@@ -56,9 +56,17 @@
     return out;
   }
   const score=s=>Object.values(s.articles||{}).flat().reduce((n,r)=>n+Object.values(r.answers||{}).reduce((m,aa)=>m+aa.filter(a=>a.checkedAt).length,0),0);
-  function create({getState,applyState,onStatus,deviceId,fetcher=root.fetch?.bind(root),enabled=true}){
+  function create({getState,applyState,onStatus,onConfirmed,keepalive=false,deviceId,fetcher=root.fetch?.bind(root),enabled=true}){
     let busy=null,timer=null,again=false;
-    async function request(options){const response=await fetcher(ENDPOINT+'?appId='+encodeURIComponent(APP_ID),{cache:'no-store',signal:AbortSignal.timeout(15000),...options});if(!response.ok)throw Error('Sync HTTP '+response.status);return response.json();}
+    async function request(options){
+      const controller=new AbortController();
+      const timeout=setTimeout(()=>controller.abort(),15000);
+      try{
+        const response=await fetcher(ENDPOINT+'?appId='+encodeURIComponent(APP_ID),{cache:'no-store',signal:controller.signal,...options});
+        if(!response.ok)throw Error('Sync HTTP '+response.status);
+        return await response.json();
+      }finally{clearTimeout(timeout);}
+    }
     function queue(){if(!enabled)return;clearTimeout(timer);timer=setTimeout(sync,450);}
     function sync(){
       if(!enabled)return Promise.resolve();
@@ -69,10 +77,12 @@
           let remote=(await request()).progress;
           for(let i=0;i<5;i++){
             const merged=merge(await getState(),remote?.state);await applyState(merged);
-            if(stable(merged)===stable(normalize(remote?.state))){if(!again)onStatus('Synced online');return;}
-            const result=await request({method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({appId:APP_ID,studentName:'Harry',deviceId,state:merged,baseVersion:remote?.version??null,progressScore:score(merged),clientUpdatedAt:new Date().toISOString()})});
+            if(stable(merged)===stable(normalize(remote?.state))){await onConfirmed?.(remote?.state);if(!again)onStatus('Synced online');return;}
+            const body=JSON.stringify({appId:APP_ID,studentName:'Harry',deviceId,state:merged,baseVersion:remote?.version??null,progressScore:score(merged),clientUpdatedAt:new Date().toISOString()});
+            const result=await request({method:'POST',headers:{'Content-Type':'application/json'},body,
+              ...(keepalive&&new TextEncoder().encode(body).byteLength<=60000?{keepalive:true}:{})});
             remote=result.progress;
-            if(result.accepted){await applyState(merge(await getState(),remote.state));if(!again)onStatus('Synced online');return;}
+            if(result.accepted){await applyState(merge(await getState(),remote.state));await onConfirmed?.(remote.state);if(!again)onStatus('Synced online');return;}
           }
           throw Error('Other device busy');
         }catch{onStatus('Not synced · kept on this device');}

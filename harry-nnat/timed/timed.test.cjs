@@ -116,6 +116,7 @@ test('early submission prompts about blanks and leaves the other test fresh', as
   page.click('#submit');
   assert.equal(page.text('results-title'), 'TEST-05 score');
   assert.equal(page.text('score-right'), '1/48');
+  assert.match(page.text('result-save-status'), /saved on this browser/);
   page.click('#other-test');
   assert.equal(page.query('.form-card .primary').textContent, 'Start test');
   assert.equal(page.query('.form-card:nth-child(2) .primary').textContent, 'Retake test');
@@ -243,6 +244,7 @@ test('older browser-only attempts resume on another device with the original dea
   first.focus();
   await until(() => first.text('begin-test-04') === 'Retake test');
   assert.match(first.query('.form-card').textContent, /2\/48/);
+  await until(() => first.text('sync-status') === 'Synced online');
 });
 
 test('a synced reset cannot resurrect an older copy of the attempt', async t => {
@@ -282,11 +284,13 @@ test('offline retakes and timed-out attempts sync automatically once reconnected
   page.setTime(startTime + 30 * 60 * 1000 + 1000);
   assert.match(page.text('results-note'), /Time’s up/);
   await until(() => page.text('sync-status').startsWith('Not synced'));
+  assert.match(page.text('result-save-status'), /saved on this browser/);
   assert.equal(server.clone(), null);
 
   server.setAvailable(true);
   page.online();
   await until(() => page.text('sync-status') === 'Synced online');
+  assert.equal(page.text('result-save-status'), 'This attempt is saved online.');
   const peer = await open(t, [], startTime + 31 * 60 * 1000, () => file, cloud);
   await until(() => peer.text('sync-status') === 'Synced online');
   const attempts = [...peer.document.querySelectorAll('.attempt-history button')];
@@ -296,6 +300,36 @@ test('offline retakes and timed-out attempts sync automatically once reconnected
   attempts[1].click();
   peer.click('#review');
   assert.match(peer.text('feedback'), /Your answer B/);
+});
+
+test('the result receipt depends on server confirmation for that attempt', async t => {
+  const server = progressServer();
+  const hash = '#sync=' + '939342a6d551e81d'.repeat(4);
+  let accept = () => {};
+  const canWrite = new Promise(resolve => { accept = resolve; });
+  let pending = false;
+  const cloud = {
+    hash,
+    async fetch(url, options) {
+      if (options?.method === 'POST') {
+        assert.equal(options.keepalive, true);
+        pending = true;
+        await canWrite;
+      }
+      return server.fetch(url, options);
+    },
+  };
+  const page = await open(t, [], startTime, () => file, cloud);
+  await until(() => page.text('sync-status') === 'Synced online');
+  page.click('#begin-test-04');
+  page.click('#choices .choice-row:nth-child(2) .choice');
+  await until(() => pending);
+  page.click('#finish');
+  page.click('#submit');
+  assert.equal(page.text('result-save-status'), 'Saving this attempt online…');
+  accept();
+  await until(() => page.text('result-save-status') === 'This attempt is saved online.');
+  assert.match(page.text('history-id'), /^History [0-9A-F]{8}$/);
 });
 
 test('a browser with a saved progress link changes groups only after confirmation', async t => {
