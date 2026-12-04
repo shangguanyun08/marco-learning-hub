@@ -3,6 +3,8 @@
   const groups = ['answers', 'flags', 'eliminated'];
   const prefix = 'harry-nnat-timed:zozeck-v1:';
   const codePattern = /^[A-Fa-f0-9]{64}$/;
+  const pairingKey = prefix + 'account-state';
+  const accountRoute = 'https://marco-10-word-meaning-trial.alexsoton.chatgpt.site/harry/nnat-connect';
   const hex = bytes => Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
   const bytesFromHex = code => Uint8Array.from(code.match(/../g), pair => parseInt(pair, 16));
   const toBase64 = bytes => btoa(Array.from(bytes, byte => String.fromCharCode(byte)).join(''));
@@ -94,17 +96,23 @@
     return { active, history, pending, resets };
   }
 
-  async function connect({ code, records, restore, onStatus, onConfirmed }) {
-    const { create, merge, normalize, stable } = window.NNATSync;
-    const keyBytes = bytesFromHex(code);
-    const key = await crypto.subtle.importKey('raw', keyBytes, 'AES-GCM', false, ['encrypt', 'decrypt']);
-    const digest = await crypto.subtle.digest('SHA-256', keyBytes);
+  async function scopeFor(code) {
+    const bytes = bytesFromHex(code);
+    const key = await crypto.subtle.importKey('raw', bytes, 'AES-GCM', false, ['encrypt', 'decrypt']);
+    const digest = await crypto.subtle.digest('SHA-256', bytes);
     const bucket = 'timed-nnat-' + hex(new Uint8Array(digest));
+    return { key, bucket, data: new TextEncoder().encode(bucket) };
+  }
+
+  async function connect({ code, legacyCode, records, restore, onStatus, onConfirmed }) {
+    const { create, merge, normalize, stable } = window.NNATSync;
+    const scope = await scopeFor(code);
+    const { key, bucket } = scope;
+    const legacy = legacyCode && code !== legacyCode ? await scopeFor(legacyCode) : null;
     const deviceId = savedValue('device') || crypto.randomUUID();
     saveValue('device', deviceId);
     const stateOf = drafts => ({ version: 1, articles: Object.keys(drafts).length ? { [bucket]: [{ id: 'attempts', drafts }] } : {} });
-    const draftsOf = state => normalize(state).articles[bucket]?.[0]?.drafts || {};
-    const scope = new TextEncoder().encode(bucket);
+    const draftsOf = (state, name = bucket) => normalize(state).articles[name]?.[0]?.drafts || {};
     let drafts = {};
     try { drafts = draftsOf(JSON.parse(savedValue(bucket))); } catch {}
     let fingerprint = '';
@@ -117,7 +125,7 @@
       if (hasProgress && next !== fingerprint) {
         const iv = crypto.getRandomValues(new Uint8Array(12));
         const payload = new TextEncoder().encode(next);
-        const cipher = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: scope }, key, payload);
+        const cipher = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: scope.data }, key, payload);
         const lastTime = Date.parse(drafts[deviceId]?.updatedAt) || 0;
         lastEncrypted = { iv: toBase64(iv), ciphertext: toBase64(new Uint8Array(cipher)), updatedAt: new Date(Math.max(Date.now(), lastTime + 1)).toISOString() };
         fingerprint = next;
@@ -125,26 +133,42 @@
       return lastEncrypted ? merge(stateOf(drafts), stateOf({ [deviceId]: lastEncrypted })) : stateOf(drafts);
     }
 
-    async function decryptDrafts(draftsToRead) {
+    async function decryptDrafts(draftsToRead, group = scope) {
       return Promise.all(Object.values(draftsToRead).map(async draft => {
         try {
-          const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: fromBase64(draft.iv), additionalData: scope }, key, fromBase64(draft.ciphertext));
+          const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: fromBase64(draft.iv), additionalData: group.data }, group.key, fromBase64(draft.ciphertext));
           return JSON.parse(new TextDecoder().decode(plain));
         } catch { return null; }
       }));
     }
 
+    let transport;
+    let legacyFingerprint;
+    let recovered = [];
+    let cachedLegacy;
+    if (legacy) {
+      try { cachedLegacy = JSON.parse(savedValue(legacy.bucket)); } catch {}
+    }
     async function applyState(state) {
       drafts = draftsOf(state);
       saveValue(bucket, JSON.stringify(stateOf(drafts)));
       const snapshots = await decryptDrafts(drafts);
+      if (legacy) {
+        const oldDrafts = draftsOf(cachedLegacy ? merge(cachedLegacy, state) : state, legacy.bucket);
+        const next = stable(oldDrafts);
+        if (next !== legacyFingerprint) {
+          recovered = await decryptDrafts(oldDrafts, legacy);
+          legacyFingerprint = next;
+        }
+      }
       const local = new Map(records());
-      const revisions = ids.map(id => [id, mergeForm([local.get(id), ...snapshots.map(copy => copy?.[id]).filter(Boolean)])]);
-      await restore(revisions);
+      const revisions = ids.map(id => [id, mergeForm([local.get(id), ...[...snapshots, ...recovered].map(copy => copy?.[id]).filter(Boolean)])]);
+      const changed = await restore(revisions);
+      if (changed && recovered.some(Boolean)) transport.sync();
     }
 
     let confirmedDrafts;
-    return create({
+    transport = create({
       getState, applyState, onStatus, deviceId, keepalive: true,
       async onConfirmed(state) {
         const confirmed = draftsOf(state);
@@ -152,21 +176,51 @@
         if (next === confirmedDrafts) return;
         const snapshots = await decryptDrafts(confirmed);
         confirmedDrafts = next;
-        onConfirmed(ids.map(id => [id, mergeForm(snapshots.map(copy => copy?.[id]).filter(Boolean))]), bucket.slice(-8).toUpperCase());
+        onConfirmed(ids.map(id => [id, mergeForm(snapshots.map(copy => copy?.[id]).filter(Boolean))]));
       },
     });
+    return transport;
   }
 
-  function getCodes(backupCode) {
-    const incoming = /^#sync=([A-Fa-f0-9]{64})$/.exec(location.hash)?.[1]?.toLowerCase();
-    const stored = savedValue('sync-code') || backupCode;
-    return { incoming, saved: codePattern.test(stored || '') ? stored : '' };
+  function getAccount(backupCode) {
+    const stored = savedValue('account-code') || backupCode;
+    const query = new URLSearchParams(location.hash.slice(1));
+    const received = query.get('nnat-sync');
+    const returned = received !== null || query.has('nnat-unavailable');
+    if (!returned) return { code: codePattern.test(stored || '') ? stored : '' };
+
+    history.replaceState(null, '', location.pathname + location.search);
+    let expected;
+    try {
+      expected = sessionStorage.getItem(pairingKey);
+      sessionStorage.removeItem(pairingKey);
+    } catch {}
+    const valid = Boolean(expected && query.get('state') === expected && codePattern.test(received || ''));
+    return { code: valid ? received : codePattern.test(stored || '') ? stored : '', returned };
   }
 
-  function progressLink(code) {
-    const url = new URL(location.href);
-    url.hash = 'sync=' + code;
-    return url.href;
+  function openAccount(automatic = false) {
+    const state = crypto.randomUUID();
+    try {
+      if (automatic && sessionStorage.getItem(pairingKey + ':tried')) return false;
+      sessionStorage.setItem(pairingKey, state);
+      sessionStorage.setItem(pairingKey + ':tried', '1');
+    } catch { return false; }
+    const target = new URL(accountRoute);
+    target.searchParams.set('state', state);
+    const signIn = new URL('/signin-with-chatgpt', target);
+    signIn.searchParams.set('return_to', target.pathname + target.search);
+    location.assign(automatic ? target.href : signIn.href);
+    return true;
+  }
+
+  function canReuseFamilySignIn() {
+    try { return Boolean(localStorage.getItem('harry-meaning-ai:connection-v1')); } catch { return false; }
+  }
+
+  function legacyCode(backupCode) {
+    const value = savedValue('sync-code') || backupCode;
+    return codePattern.test(value || '') ? value : '';
   }
 
   function openBackup() {
@@ -207,8 +261,7 @@
   }
 
   window.NNATTimedOnline = {
-    connect, track, getCodes, progressLink, mergeForm, openBackup,
-    createCode: () => hex(crypto.getRandomValues(new Uint8Array(32))),
-    saveCode: code => saveValue('sync-code', code),
+    connect, track, getAccount, openAccount, canReuseFamilySignIn, legacyCode, mergeForm, openBackup,
+    saveAccount: code => saveValue('account-code', code),
   };
 })();

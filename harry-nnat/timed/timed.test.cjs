@@ -12,10 +12,13 @@ const makeForm = answer => Array.from({ length: 48 }, (_, index) => ({
   number: index + 1, diagram: png, choices: Array(5).fill(png), answer,
 }));
 const file = { version: 1, forms: { '04': makeForm('B'), '05': makeForm('D') } };
+const accountKey = 'harry-nnat-timed:zozeck-v1:account-code';
+const legacyKey = 'harry-nnat-timed:zozeck-v1:sync-code';
+const stateKey = 'harry-nnat-timed:zozeck-v1:account-state';
 
 async function open(t, initial = [], now = startTime, fetchQuestions = () => file, cloud) {
   const { window } = new JSDOM(load('index.html'), {
-    url: cloud ? 'https://shangguanyun08.github.io/marco-learning-hub/harry-nnat/timed/' + cloud.hash :
+    url: cloud ? 'https://shangguanyun08.github.io/marco-learning-hub/harry-nnat/timed/' + (cloud.hash || '') :
       'https://practice.example/harry-nnat/timed/',
     runScripts: 'outside-only',
   });
@@ -41,6 +44,8 @@ async function open(t, initial = [], now = startTime, fetchQuestions = () => fil
     return { ok: true, json: fetchQuestions };
   };
   for (const [key, value] of initial) window.localStorage.setItem(key, value);
+  if (cloud?.code) window.localStorage.setItem(accountKey, cloud.code);
+  if (cloud?.state) window.sessionStorage.setItem(stateKey, cloud.state);
   window.eval(load('../sync.js'));
   window.eval(load('timed-online.js'));
   window.eval(load('timed.js'));
@@ -49,6 +54,7 @@ async function open(t, initial = [], now = startTime, fetchQuestions = () => fil
     document, get, query,
     text: id => get(id).textContent,
     saved: () => Object.entries(window.localStorage),
+    fragment: () => window.location.hash,
     click: selector => query(selector).click(),
     focus: () => window.dispatchEvent(new window.Event('focus')),
     online: () => window.dispatchEvent(new window.Event('online')),
@@ -215,18 +221,18 @@ async function until(check) {
 
 test('older browser-only attempts resume on another device with the original deadline and encrypted answers', async t => {
   const server = progressServer();
-  const hash = '#sync=' + '0123456789abcdef'.repeat(4);
+  const code = '0123456789abcdef'.repeat(4);
   const prefix = 'harry-nnat-timed:zozeck-v1:04';
   const active = { id: 'existing-attempt', startedAt: startTime, deadline: startTime + 1800000,
     position: 1, answers: { 0: 'B' }, flags: { 1: true } };
   const first = await open(t, [[prefix, JSON.stringify({ active, history: [] })]], startTime + 60000, () => file,
-    {hash, fetch: server.fetch});
+    {code, fetch: server.fetch});
   await until(() => first.text('sync-status') === 'Synced online');
   const data = JSON.stringify(server.clone());
   assert.match(data, /ciphertext/);
   assert.doesNotMatch(data, /existing-attempt|answers.*B/);
 
-  const second = await open(t, [], startTime + 120000, () => file, {hash, fetch: server.fetch});
+  const second = await open(t, [], startTime + 120000, () => file, {code, fetch: server.fetch});
   await until(() => second.text('sync-status') === 'Synced online');
   assert.equal(second.text('begin-test-04'), 'Resume test');
   second.click('#begin-test-04');
@@ -249,16 +255,16 @@ test('older browser-only attempts resume on another device with the original dea
 
 test('a synced reset cannot resurrect an older copy of the attempt', async t => {
   const server = progressServer();
-  const hash = '#sync=' + 'fedcba9876543210'.repeat(4);
+  const code = 'fedcba9876543210'.repeat(4);
   const prefix = 'harry-nnat-timed:zozeck-v1:04';
   const active = { id: 'to-reset', startedAt: startTime, deadline: startTime + 1800000, position: 0, answers: {0:'A'}, flags: {} };
   const snapshot = [[prefix, JSON.stringify({active, history: []})]];
-  const first = await open(t, snapshot, startTime + 4000, () => file, {hash, fetch: server.fetch});
+  const first = await open(t, snapshot, startTime + 4000, () => file, {code, fetch: server.fetch});
   await until(() => first.text('sync-status') === 'Synced online');
   first.click('#reset-actions button');
   first.click('#reset-attempt');
   await until(() => first.text('sync-status') === 'Synced online');
-  const stale = await open(t, snapshot, startTime + 8000, () => file, {hash, fetch: server.fetch});
+  const stale = await open(t, snapshot, startTime + 8000, () => file, {code, fetch: server.fetch});
   await until(() => stale.text('sync-status') === 'Synced online');
   assert.equal(stale.text('begin-test-04'), 'Start test');
   assert.equal(stale.get('reset-actions').hidden, true);
@@ -267,8 +273,8 @@ test('a synced reset cannot resurrect an older copy of the attempt', async t => 
 
 test('offline retakes and timed-out attempts sync automatically once reconnected', async t => {
   const server = progressServer();
-  const hash = '#sync=' + 'acf040d94dbbe270'.repeat(4);
-  const cloud = { hash, fetch: server.fetch };
+  const code = 'acf040d94dbbe270'.repeat(4);
+  const cloud = { code, fetch: server.fetch };
   const page = await open(t, [], startTime, () => file, cloud);
   await until(() => page.text('sync-status') === 'Synced online');
   server.setAvailable(false);
@@ -304,12 +310,12 @@ test('offline retakes and timed-out attempts sync automatically once reconnected
 
 test('the result receipt depends on server confirmation for that attempt', async t => {
   const server = progressServer();
-  const hash = '#sync=' + '939342a6d551e81d'.repeat(4);
+  const code = '939342a6d551e81d'.repeat(4);
   let accept = () => {};
   const canWrite = new Promise(resolve => { accept = resolve; });
   let pending = false;
   const cloud = {
-    hash,
+    code,
     async fetch(url, options) {
       if (options?.method === 'POST') {
         assert.equal(options.keepalive, true);
@@ -329,26 +335,42 @@ test('the result receipt depends on server confirmation for that attempt', async
   assert.equal(page.text('result-save-status'), 'Saving this attempt online…');
   accept();
   await until(() => page.text('result-save-status') === 'This attempt is saved online.');
-  assert.match(page.text('history-id'), /^History [0-9A-F]{8}$/);
+  assert.equal(page.get('sign-in-sync').hidden, true);
 });
 
-test('a browser with a saved progress link changes groups only after confirmation', async t => {
+test('family sign-in automatically imports old remote attempts and syncs them to a fresh device', async t => {
   const server = progressServer();
   const code = '53b7160a775329d8'.repeat(4);
-  const cloud = { hash: '#sync=' + code, fetch: server.fetch };
-  const source = await open(t, [], startTime, () => file, cloud);
-  await until(() => source.text('sync-status') === 'Synced online');
+  const legacy = '1'.repeat(64);
+  const source = await open(t, [[legacyKey, legacy]], startTime, () => file, { fetch: server.fetch });
+  await until(() => source.text('sync-status') === 'Sign in to sync across devices');
   source.click('#begin-test-05');
   source.click('#choices .choice-row:nth-child(4) .choice');
-  await until(() => source.text('sync-status') === 'Synced online');
+  source.click('#finish');
+  source.click('#submit');
+  await until(() => source.text('sync-status') === 'Sign in to sync across devices');
 
-  const storageKey = 'harry-nnat-timed:zozeck-v1:sync-code';
-  const peer = await open(t, [[storageKey, '1'.repeat(64)]], startTime, () => file, cloud);
-  assert.equal(peer.text('sync-status'), 'Choose a progress link');
-  assert.equal(new Map(peer.saved()).get(storageKey), '1'.repeat(64));
-  peer.click('#use-progress-link');
+  const state = 'b0736bfb-3474-4c82-821d-13e7f23093ef';
+  const hash = '#nnat-sync=' + code + '&state=' + state;
+  const peer = await open(t, [[legacyKey, legacy]], startTime, () => file, { state, hash, fetch: server.fetch });
   await until(() => peer.text('sync-status') === 'Synced online');
-  assert.equal(new Map(peer.saved()).get(storageKey), code);
-  peer.click('#begin-test-05');
-  assert.equal(peer.text('test-progress'), '1 of 48 answered');
+  assert.equal(new Map(peer.saved()).get(accountKey), code);
+  assert.equal(peer.fragment(), '');
+  assert.match(peer.query('.attempt-history button').textContent, /Finished · 1\/48/);
+
+  const fresh = await open(t, [], startTime, () => file, { state, hash, fetch: server.fetch });
+  await until(() => fresh.text('sync-status') === 'Synced online');
+  assert.match(fresh.query('.attempt-history button').textContent, /Finished · 1\/48/);
+  assert.equal(fresh.get('sign-in-sync').hidden, true);
+});
+
+test('a fabricated sign-in return cannot switch the browser to another history', async t => {
+  const server = progressServer();
+  const fake = '#nnat-sync=' + '1'.repeat(64) + '&state=wrong-state';
+  const publicPage = await open(t, [], startTime, () => file, { hash: fake, fetch: server.fetch });
+  assert.equal(publicPage.text('sync-status'), 'Saved on this device');
+  assert.equal(publicPage.fragment(), '');
+  assert.equal(new Map(publicPage.saved()).has(accountKey), false);
+  assert.equal(publicPage.get('sign-in-sync').hidden, false);
+  assert.equal(publicPage.get('begin-test-04').disabled, false);
 });

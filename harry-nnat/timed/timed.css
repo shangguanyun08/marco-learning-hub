@@ -33,12 +33,8 @@ button:disabled { cursor: default; }
 .header-inner { min-height: 3.35rem; display: flex; align-items: center; justify-content: space-between; gap: .7rem; padding-block: .45rem; }
 .header-inner a { color: var(--navy); font-weight: 650; }
 .sync-status { margin-left: auto; color: var(--quiet); font-size: .8rem; text-align: right; }
-.sync-status small { display: block; font-size: .75rem; }
-.sync-status small:empty, .sync-status:has(span:empty), .sync-controls:not(:has(button:not([hidden]))) { display: none; }
-.sync-controls { margin-block: 1.45rem 1rem; }
-.progress-link-panel { margin-top: .65rem; }
-.progress-link-actions { display: flex; flex-wrap: wrap; gap: .4rem; margin-block: .3rem .65rem; }
-.progress-link-panel input { flex: 1; min-width: 12rem; border: 1px solid var(--line); border-radius: .5rem; padding: .5rem; font: inherit; color: var(--text); }
+.sync-status:empty { display: none; }
+#sign-in-sync { margin-block: .5rem; }
 #result-save-status { font-weight: 700; color: var(--navy); }
 .clock-panel { display: flex; align-items: center; gap: .6rem; padding: .2rem .25rem .2rem .75rem; background: var(--blue-wash); border-radius: .65rem; color: var(--navy); font-weight: 700; }
 .clock-panel > span:first-child { font-size: .78rem; }

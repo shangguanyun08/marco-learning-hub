@@ -30,6 +30,8 @@
   const online = window.NNATTimedOnline;
   let sync;
   let syncCode;
+  let migrationCode;
+  let accountConnected = false;
   let backup;
   let confirmed = new Map();
   const backedUp = new Map();
@@ -403,11 +405,12 @@
     const savedHere = containsResult(deviceSaves) || containsResult(backedUp);
     const syncing = byId('sync-status').textContent === 'Syncing…';
     const receipt = byId('result-save-status');
-    if (savedOnline) receipt.textContent = 'This attempt is saved online.';
+    if (savedOnline) receipt.textContent = accountConnected ? 'This attempt is saved online.' :
+      'This attempt is saved. Sign in to see it on another device.';
     else if (syncCode && syncing) receipt.textContent = 'Saving this attempt online…';
     else if (savedHere) receipt.textContent = syncCode ?
       'This attempt is saved on this browser. It will sync when the connection returns.' :
-      'This attempt is saved on this browser. Link it to see the history on another device.';
+      'This attempt is saved on this browser. Sign in to see it on another device.';
     else receipt.textContent = 'This attempt is only open in this tab. Keep it open while it saves.';
     byId('retry-sync').hidden = !syncCode || savedOnline || syncing;
   }
@@ -441,7 +444,7 @@
   byId('other-test').addEventListener('click', () => { home(); byId('page-title').scrollIntoView(); });
   byId('retry-sync').addEventListener('click', () => {
     if (sync) sync.sync();
-    else if (syncCode) connectProgress(syncCode);
+    else if (syncCode) connectProgress(syncCode, migrationCode);
   });
   byId('keep-attempt').addEventListener('click', () => resetDialog.close());
   byId('reset-attempt').addEventListener('click', resetAttempt);
@@ -461,13 +464,14 @@
       write(id, record, false);
       changed = true;
     }
-    if (!changed) return;
+    if (!changed) return false;
     if (mode === 'setup') home();
     if (mode === 'test' && updateTest()) renderIndicators();
+    return true;
   }
 
   function status(message) {
-    byId('sync-status').textContent = message;
+    byId('sync-status').textContent = !accountConnected && message === 'Synced online' ? 'Sign in to sync across devices' : message;
     updateSaveReceipt();
     if (awaitingProgress && message !== 'Syncing…') {
       awaitingProgress = false;
@@ -475,22 +479,21 @@
     }
   }
 
-  async function connectProgress(code) {
+  async function connectProgress(code, legacyCode) {
     syncCode = code;
-    online.saveCode(code);
-    backup?.write('sync-code', code);
+    migrationCode = legacyCode;
     awaitingProgress = true;
     status('Syncing…');
     if (mode === 'setup') home();
     try {
       sync = await online.connect({
         code,
+        legacyCode,
         records: () => formIds.map(id => [id, read(id)]),
         restore: restoreProgress,
         onStatus: status,
-        onConfirmed(records, group) {
+        onConfirmed(records) {
           confirmed = new Map(records);
-          byId('history-id').textContent = `History ${group}`;
           updateSaveReceipt();
         },
       });
@@ -500,70 +503,26 @@
     }
   }
 
-  function setupProgressLink(backupCode) {
+  function setupProgress(backupCode, backupLegacy) {
     if (!online || location.hostname !== 'shangguanyun08.github.io') return;
-    const control = byId('progress-link-button');
-    const panel = byId('progress-link-panel');
-    const link = byId('progress-link');
-    control.hidden = false;
-    control.setAttribute('aria-expanded', 'false');
-    const { incoming, saved } = online.getCodes(backupCode);
-    if (incoming && saved && incoming !== saved) {
-      const switchPanel = byId('switch-progress-panel');
-      switchPanel.hidden = false;
-      control.hidden = true;
-      status('Choose a progress link');
-      const selectLink = code => {
-        switchPanel.hidden = true;
-        control.hidden = false;
-        connectProgress(code);
-      };
-      byId('keep-progress-link').addEventListener('click', () => {
-        history.replaceState(null, '', location.pathname + location.search);
-        selectLink(saved);
-      });
-      byId('use-progress-link').addEventListener('click', () => selectLink(incoming));
-    } else if (incoming || saved) {
-      connectProgress(incoming || saved);
+    const control = byId('sign-in-sync');
+    const account = online.getAccount(backupCode);
+    const legacy = online.legacyCode(backupLegacy);
+    if (account.code) {
+      accountConnected = true;
+      online.saveAccount(account.code);
+      backup?.write('account-code', account.code);
+      connectProgress(account.code, legacy);
     } else {
-      status('Saved on this device');
+      control.hidden = false;
+      const signIn = () => {
+        if (!online.openAccount()) status('Use a regular browser tab to sign in for sync.');
+      };
+      control.addEventListener('click', signIn);
+      if (legacy) connectProgress(legacy);
+      else status('Saved on this device');
+      if (!account.returned && online.canReuseFamilySignIn() && navigator.onLine !== false) online.openAccount(true);
     }
-    control.addEventListener('click', () => {
-      panel.hidden = !panel.hidden;
-      control.setAttribute('aria-expanded', String(!panel.hidden));
-      if (!panel.hidden) {
-        byId('share-progress-link').hidden = !syncCode;
-        byId('create-progress-link').hidden = Boolean(syncCode);
-        if (syncCode) link.value = online.progressLink(syncCode);
-      }
-    });
-    byId('create-progress-link').addEventListener('click', () => {
-      if (syncCode) return;
-      connectProgress(online.createCode());
-      byId('create-progress-link').hidden = true;
-      byId('share-progress-link').hidden = false;
-      link.value = online.progressLink(syncCode);
-    });
-    byId('open-progress-link').addEventListener('click', () => {
-      const input = byId('existing-progress-link');
-      const code = /#sync=([a-f\d]{64})$/i.exec(input.value.trim())?.[1]?.toLowerCase();
-      if (code) {
-        location.hash = 'sync=' + code;
-        location.reload();
-      } else {
-        input.setCustomValidity('Paste the full progress link from the linked device.');
-        input.reportValidity();
-      }
-    });
-    byId('existing-progress-link').addEventListener('input', event => event.target.setCustomValidity(''));
-    byId('copy-progress-link').addEventListener('click', async () => {
-      try {
-        await navigator.clipboard.writeText(link.value);
-        byId('announcement').textContent = 'Progress link copied.';
-      } catch {
-        link.select();
-      }
-    });
     for (const event of ['focus', 'online', 'pageshow', 'pagehide']) addEventListener(event, () => sync?.sync());
     document.addEventListener('visibilitychange', () => sync?.sync());
     setInterval(() => {
@@ -592,10 +551,11 @@
   if (/^#pack=/.test(location.hash)) history.replaceState(null, '', location.pathname + location.search);
   async function initialize() {
     backup = await online?.openBackup();
-    let savedCode;
+    let savedCode, savedLegacy;
     if (backup) {
-      const [code, ...snapshots] = await Promise.all(['sync-code', ...formIds].map(key => backup.read(key)));
+      const [code, legacy, ...snapshots] = await Promise.all(['account-code', 'sync-code', ...formIds].map(key => backup.read(key)));
       savedCode = code;
+      savedLegacy = legacy;
       formIds.forEach((id, index) => {
         const snapshot = snapshots[index];
         const current = read(id);
@@ -607,7 +567,7 @@
         }
       });
     }
-    setupProgressLink(savedCode);
+    setupProgress(savedCode, savedLegacy);
     home();
     loadQuestions();
   }

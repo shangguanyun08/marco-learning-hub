@@ -6,17 +6,17 @@
   <meta name="theme-color" content="#0b4f6c">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://marco-round1-missed-mastery.alexsoton.chatgpt.site; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
   <title>Timed NNAT mock tests | Harry’s Learning Hub</title>
-  <link rel="stylesheet" href="timed.css?v=20261203-receipt">
+  <link rel="stylesheet" href="timed.css?v=20261203-account">
   <script defer src="../sync.js?v=20261203-receipt"></script>
-  <script defer src="timed-online.js?v=20261203-receipt"></script>
-  <script defer src="timed.js?v=20261203-receipt"></script>
+  <script defer src="timed-online.js?v=20261203-account"></script>
+  <script defer src="timed.js?v=20261203-account"></script>
   <script defer src="../../shared-activity-tracker.js?v=20261202-study-time" data-app-id="harry-nnat-timed-v1" data-course="Timed NNAT Mock Tests" data-subject="reasoning" data-hide-controls></script>
 </head>
 <body>
   <header class="site-header">
     <div class="header-inner">
       <a href="../">← Harry’s NNAT</a>
-      <div class="sync-status"><span id="sync-status" role="status"></span><small id="history-id"></small></div>
+      <span id="sync-status" class="sync-status" role="status"></span>
       <div id="clock-panel" class="clock-panel" hidden>
         <span>Time remaining</span>
         <span id="test-clock" class="clock" role="timer" aria-label="Time remaining">30:00</span>
@@ -27,31 +27,7 @@
     <section id="setup" aria-labelledby="page-title">
       <h1 id="page-title">Timed NNAT mock tests</h1>
       <p class="intro">You can skip questions, flag them, and come back before time runs out.</p>
-      <div class="sync-controls">
-        <button type="button" id="progress-link-button" class="button secondary" hidden>Progress sync</button>
-        <div id="progress-link-panel" class="progress-link-panel" hidden>
-          <div id="share-progress-link" hidden>
-            <label for="progress-link">Open this same link on each device to share Harry’s history.</label>
-            <div class="progress-link-actions">
-              <input id="progress-link" type="url" readonly>
-              <button type="button" id="copy-progress-link" class="button secondary">Copy link</button>
-            </div>
-          </div>
-          <label for="existing-progress-link">Already have a progress link?</label>
-          <div class="progress-link-actions">
-            <input id="existing-progress-link" type="url" placeholder="Paste Harry’s progress link" autocomplete="off" spellcheck="false">
-            <button type="button" id="open-progress-link" class="button secondary">Open link</button>
-          </div>
-          <button type="button" id="create-progress-link" class="button secondary">Create a progress link</button>
-        </div>
-      </div>
-      <div id="switch-progress-panel" class="sync-controls" hidden>
-        <p>You opened a different progress link. Use it to sync this device’s saved attempts with that link.</p>
-        <div class="result-actions">
-          <button type="button" id="keep-progress-link" class="button secondary">Keep current link</button>
-          <button type="button" id="use-progress-link" class="button primary">Use opened link</button>
-        </div>
-      </div>
+      <button type="button" id="sign-in-sync" class="button secondary" hidden>Sign in to sync</button>
       <p id="pack-status" role="status" class="pack-status">Loading both tests…</p>
       <button type="button" id="retry-pack" class="button secondary" hidden>Try again</button>
       <div id="forms" class="form-grid"></div>
