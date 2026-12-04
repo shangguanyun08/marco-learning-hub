@@ -65,57 +65,89 @@ async function open(t, initial = [], now = startTime, fetchQuestions = () => fil
   };
 }
 
-test('requires two complete verified image forms before enabling the timer', async t => {
+test('requires both image forms before enabling the tests', async t => {
   const missing = await open(t, [], startTime, () => ({ version: 1, forms: { '04': makeForm('B') } }));
   assert.equal(missing.query('.form-card button').disabled, true);
   assert.match(missing.text('pack-status'), /questions could not load/);
   assert.equal(missing.get('retry-pack').hidden, false);
-  assert.equal(missing.get('clock-panel').hidden, true);
+  assert.equal(missing.get('clock-panel'), null);
 });
 
-test('reload resumes at the same question and deadline, then the timer scores the saved answers', async t => {
+test('untimed practice resumes after a delay with selections, flags, and crossing out intact', async t => {
   const page = await open(t);
   page.click('.form-card .primary');
-  assert.equal(page.text('test-clock'), '30:00');
+  assert.equal(page.get('test-clock'), null);
   assert.equal(page.document.querySelectorAll('#number-grid button').length, 48);
   page.click('#choices .choice-row:nth-child(2) .choice');
   page.click('#choices .choice-row:nth-child(3) .eliminate');
   page.click('#flag');
   page.click('#next');
   page.click('#choices .choice-row:nth-child(3) .choice');
-  assert.equal(page.text('test-progress'), '2 of 48 answered');
+  assert.equal(page.text('test-progress'), 'First try 0/48 · 0 checked');
   assert.equal(page.get('feedback').hidden, true);
 
-  const restored = await open(t, page.saved(), startTime + 12 * 60 * 1000);
+  const restored = await open(t, page.saved(), startTime + 2 * 24 * 60 * 60 * 1000);
   assert.match(restored.query('.form-card .primary').textContent, /Resume/);
   restored.click('.form-card .primary');
-  assert.equal(restored.text('test-clock'), '18:00');
   assert.equal(restored.text('question-title'), 'Question 2 of 48');
-  assert.equal(restored.query('#number-grid button').getAttribute('aria-label'), 'Question 1 · Answered · Flagged');
+  assert.equal(restored.query('#number-grid button').getAttribute('aria-label'), 'Question 1 · Selected · Flagged');
   restored.click('#previous');
   const crossedOut = restored.query('#choices .choice-row:nth-child(3) .eliminate');
   assert.equal(crossedOut.getAttribute('aria-pressed'), 'true');
   crossedOut.click();
   assert.equal(crossedOut.getAttribute('aria-pressed'), 'false');
   assert.equal(restored.query('#choices .choice-row:nth-child(2) .choice').getAttribute('aria-pressed'), 'true');
-  restored.setTime(startTime + 30 * 60 * 1000);
+  restored.click('#check-answer');
+  restored.click('#next');
+  restored.click('#check-answer');
+  restored.click('#choices .choice-row:nth-child(2) .choice');
+  restored.click('#check-answer');
+  restored.click('#finish');
+  restored.click('#submit');
   assert.equal(restored.text('score-right'), '1/48');
   assert.equal(restored.text('score-wrong'), '1');
+  assert.equal(restored.text('score-retry'), '1');
   assert.equal(restored.text('score-blank'), '46');
-  assert.match(restored.text('results-note'), /Time’s up/);
-  assert.equal(restored.get('clock-panel').hidden, true);
   restored.click('#review');
-  assert.match(restored.text('feedback'), /Your answer B · Correct answer B/);
+  assert.match(restored.text('feedback'), /First try B · Correct answer B/);
   assert.equal(restored.query('#choices .choice-row:nth-child(2) .choice').disabled, true);
+});
+
+test('a first miss enables one second try and the dashboard keeps the first-try score', async t => {
+  const page = await open(t);
+  page.click('#begin-test-04');
+  page.click('#choices .choice-row:nth-child(1) .choice');
+  page.click('#check-answer');
+  assert.equal(page.get('check-answer').disabled, true);
+  assert.equal(page.query('.choice.correct'), null);
+  assert.equal(page.query('#number-grid button').getAttribute('aria-label'), 'Question 1 · Second try available');
+  page.click('#choices .choice-row:nth-child(2) .choice');
+  page.click('#check-answer');
+  assert.match(page.text('feedback'), /Correct on your second try/);
+  assert.equal(page.get('check-answer').hidden, true);
+  assert.equal(page.text('test-progress'), 'First try 0/48 · 1 checked');
+  page.click('#next');
+  page.click('#choices .choice-row:nth-child(1) .choice');
+  page.click('#check-answer');
+  page.click('#choices .choice-row:nth-child(3) .choice');
+  page.click('#check-answer');
+  assert.match(page.text('feedback'), /correct answer is B/);
+  assert.equal(page.query('#number-grid button:nth-child(2)').getAttribute('aria-label'), 'Question 2 · Missed both tries');
+  assert.equal(page.get('check-answer').hidden, true);
+  page.click('#finish');
+  page.click('#submit');
+  page.click('#other-test');
+  assert.match(page.query('.form-card .card-score').textContent, /First try 0\/48 · 2 checked/);
 });
 
 test('early submission prompts about blanks and leaves the other test fresh', async t => {
   const page = await open(t);
   page.click('.form-card:nth-child(2) .primary');
   page.click('#choices .choice-row:nth-child(4) .choice');
+  page.click('#check-answer');
   page.click('#finish');
   assert.equal(page.get('confirm').open, true);
-  assert.match(page.text('confirm-note'), /47 unanswered/);
+  assert.match(page.text('confirm-note'), /47 unchecked/);
   page.click('#continue');
   assert.equal(page.get('confirm').open, false);
   page.click('#finish');
@@ -162,9 +194,9 @@ test('reset asks first and archives the selected attempt alongside earlier score
   assert.match(page.text('result-timestamp'), /Reset Dec 1, 2026/);
   page.click('#other-test');
   page.click('#begin-test-04');
-  assert.equal(page.text('test-clock'), '30:00');
+  assert.equal(page.get('test-clock'), null);
   assert.equal(page.text('question-title'), 'Question 1 of 48');
-  assert.equal(page.text('test-progress'), '0 of 48 answered');
+  assert.equal(page.text('test-progress'), 'First try 0/48 · 0 checked');
 });
 
 test('the ordinary public URL loads both complete tests in a fresh browser', async t => {
@@ -174,7 +206,8 @@ test('the ordinary public URL loads both complete tests in a fresh browser', asy
   const page = await open(t, [], startTime, () => data);
   assert.equal(page.get('begin-test-04').disabled, false);
   assert.equal(page.get('begin-test-05').disabled, false);
-  assert.equal(page.get('clock-panel').hidden, true);
+  assert.equal(page.get('begin-test-04-retake').disabled, false);
+  assert.equal(page.get('clock-panel'), null);
   assert.equal(page.query('input[type="file"]'), null);
   assert.deepEqual(page.saved(), []);
 });
@@ -219,7 +252,7 @@ async function until(check) {
   assert.ok(check(), 'Expected the online update to reach the page');
 }
 
-test('older browser-only attempts resume on another device with the original deadline and encrypted answers', async t => {
+test('older browser-only attempts migrate to untimed practice on another device with their selections intact', async t => {
   const server = progressServer();
   const code = '0123456789abcdef'.repeat(4);
   const prefix = 'harry-nnat-timed:zozeck-v1:04';
@@ -232,15 +265,18 @@ test('older browser-only attempts resume on another device with the original dea
   assert.match(data, /ciphertext/);
   assert.doesNotMatch(data, /existing-attempt|answers.*B/);
 
-  const second = await open(t, [], startTime + 120000, () => file, {code, fetch: server.fetch});
+  const second = await open(t, [], startTime + 40 * 60000, () => file, {code, fetch: server.fetch});
   await until(() => second.text('sync-status') === 'Synced online');
   assert.equal(second.text('begin-test-04'), 'Resume test');
   second.click('#begin-test-04');
   assert.equal(second.text('question-title'), 'Question 2 of 48');
-  assert.equal(second.text('test-clock'), '28:00');
-  assert.equal(second.text('test-progress'), '1 of 48 answered');
+  assert.equal(second.get('test-clock'), null);
+  assert.equal(second.text('test-progress'), 'First try 0/48 · 0 checked');
   assert.match(second.text('flag'), /Flagged/);
   second.click('#choices .choice-row:nth-child(2) .choice');
+  second.click('#check-answer');
+  second.click('#previous');
+  second.click('#check-answer');
   await until(() => second.text('sync-status') === 'Synced online');
   first.focus();
   await until(() => JSON.parse(new Map(first.saved()).get(prefix)).active.answers['1'] === 'B');
@@ -271,7 +307,7 @@ test('a synced reset cannot resurrect an older copy of the attempt', async t => 
   assert.match(stale.query('.attempt-history button').textContent, /Reset · 1 answered/);
 });
 
-test('offline retakes and timed-out attempts sync automatically once reconnected', async t => {
+test('offline retakes sync separately with first and second tries after reconnecting', async t => {
   const server = progressServer();
   const code = 'acf040d94dbbe270'.repeat(4);
   const cloud = { code, fetch: server.fetch };
@@ -281,14 +317,21 @@ test('offline retakes and timed-out attempts sync automatically once reconnected
 
   page.click('#begin-test-04');
   page.click('#choices .choice-row:nth-child(2) .choice');
+  page.click('#check-answer');
   page.click('#finish');
   page.click('#submit');
   page.click('#other-test');
   page.setTime(startTime + 1000);
-  page.click('#begin-test-04');
+  assert.equal(page.text('begin-test-04-retake'), 'Start retake');
+  page.click('#begin-test-04-retake');
+  assert.equal(page.text('test-title'), 'ZOZECK TEST-04 Retake');
+  assert.equal(page.text('test-progress'), 'First try 0/48 · 0 checked');
   page.click('#choices .choice-row:nth-child(1) .choice');
-  page.setTime(startTime + 30 * 60 * 1000 + 1000);
-  assert.match(page.text('results-note'), /Time’s up/);
+  page.click('#check-answer');
+  page.click('#choices .choice-row:nth-child(2) .choice');
+  page.click('#check-answer');
+  page.click('#finish');
+  page.click('#submit');
   await until(() => page.text('sync-status').startsWith('Not synced'));
   assert.match(page.text('result-save-status'), /saved on this browser/);
   assert.equal(server.clone(), null);
@@ -299,13 +342,14 @@ test('offline retakes and timed-out attempts sync automatically once reconnected
   assert.equal(page.text('result-save-status'), 'This attempt is saved online.');
   const peer = await open(t, [], startTime + 31 * 60 * 1000, () => file, cloud);
   await until(() => peer.text('sync-status') === 'Synced online');
-  const attempts = [...peer.document.querySelectorAll('.attempt-history button')];
-  assert.equal(attempts.length, 2);
-  assert.match(attempts[0].textContent, /Time ran out · 0\/48/);
-  assert.match(attempts[1].textContent, /Finished · 1\/48/);
-  attempts[1].click();
+  const original = peer.query('.attempt-history[data-form="04"] button');
+  const retake = peer.query('.attempt-history[data-form="04-retake"] button');
+  assert.match(original.textContent, /Finished · First try 1\/48/);
+  assert.match(retake.textContent, /Finished · First try 0\/48/);
+  retake.click();
+  assert.equal(peer.text('score-retry'), '1');
   peer.click('#review');
-  assert.match(peer.text('feedback'), /Your answer B/);
+  assert.match(peer.text('feedback'), /First try A · Second try B · Correct answer B/);
 });
 
 test('the result receipt depends on server confirmation for that attempt', async t => {
@@ -329,6 +373,7 @@ test('the result receipt depends on server confirmation for that attempt', async
   await until(() => page.text('sync-status') === 'Synced online');
   page.click('#begin-test-04');
   page.click('#choices .choice-row:nth-child(2) .choice');
+  page.click('#check-answer');
   await until(() => pending);
   page.click('#finish');
   page.click('#submit');
@@ -346,6 +391,7 @@ test('family sign-in automatically imports old remote attempts and syncs them to
   await until(() => source.text('sync-status') === 'Sign in to sync across devices');
   source.click('#begin-test-05');
   source.click('#choices .choice-row:nth-child(4) .choice');
+  source.click('#check-answer');
   source.click('#finish');
   source.click('#submit');
   await until(() => source.text('sync-status') === 'Sign in to sync across devices');
@@ -356,11 +402,11 @@ test('family sign-in automatically imports old remote attempts and syncs them to
   await until(() => peer.text('sync-status') === 'Synced online');
   assert.equal(new Map(peer.saved()).get(accountKey), code);
   assert.equal(peer.fragment(), '');
-  assert.match(peer.query('.attempt-history button').textContent, /Finished · 1\/48/);
+  assert.match(peer.query('.attempt-history button').textContent, /Finished · First try 1\/48/);
 
   const fresh = await open(t, [], startTime, () => file, { state, hash, fetch: server.fetch });
   await until(() => fresh.text('sync-status') === 'Synced online');
-  assert.match(fresh.query('.attempt-history button').textContent, /Finished · 1\/48/);
+  assert.match(fresh.query('.attempt-history button').textContent, /Finished · First try 1\/48/);
   assert.equal(fresh.get('sign-in-sync').hidden, true);
 });
 

@@ -1,5 +1,5 @@
 (() => {
-  const ids = ['04', '05'];
+  const ids = ['04', '05', '04-retake'];
   const groups = ['answers', 'flags', 'eliminated'];
   const prefix = 'harry-nnat-timed:zozeck-v1:';
   const codePattern = /^[A-Fa-f0-9]{64}$/;
@@ -35,12 +35,16 @@
 
   function combineAttempt(copies, resetAt) {
     const start = Math.min(...copies.map(copy => copy.startedAt));
-    const deadline = Math.min(...copies.map(copy => copy.deadline));
-    const submitted = copies.filter(copy => copy.endedAt && !copy.reset).sort((a, b) => a.endedAt - b.endedAt)[0];
+    const deadline = Math.min(...copies.map(copy => copy.deadline).filter(Number.isFinite));
+    const practice = copies.some(copy => copy.practice);
+    const submitted = copies.filter(copy => copy.endedAt && !copy.reset && !(practice && copy.timedOut))
+      .sort((a, b) => a.endedAt - b.endedAt)[0];
     const resetTime = Math.min(resetAt ?? Infinity, ...copies.filter(copy => copy.reset).map(copy => copy.endedAt));
     const reset = resetTime < (submitted?.endedAt ?? Infinity);
-    const cutoff = reset ? resetTime : submitted?.endedAt ?? deadline;
-    const attempt = { id: copies[0].id, startedAt: start, deadline, position: 0, answers: {}, flags: {}, edits: {} };
+    const cutoff = reset ? resetTime : submitted?.endedAt ?? (practice ? Infinity : deadline);
+    const attempt = { id: copies[0].id, startedAt: start, position: 0, answers: {}, flags: {}, edits: {} };
+    if (Number.isFinite(deadline)) attempt.deadline = deadline;
+    if (practice) attempt.practice = true;
     const stamps = new Map();
     for (const copy of copies) {
       function choose(key, value, set) {
@@ -67,6 +71,19 @@
             else attempt[group][index] = value;
           });
         }
+      }
+    }
+    if (practice) {
+      attempt.checks = {};
+      const ordered = (left, right) => left.at - right.at || left.choice.localeCompare(right.choice);
+      const indices = new Set(copies.flatMap(copy => Object.keys(copy.checks || {})));
+      for (const index of indices) {
+        const sequences = copies.map(copy => copy.checks?.[index]).filter(Boolean);
+        const first = sequences.map(sequence => sequence[0]).filter(check => check?.at <= cutoff).sort(ordered)[0];
+        if (!first) continue;
+        const second = sequences.filter(([check]) => check?.at === first.at && check.choice === first.choice)
+          .map(sequence => sequence[1]).filter(check => check?.at <= cutoff).sort(ordered)[0];
+        attempt.checks[index] = second ? [first, second] : [first];
       }
     }
     if (reset) {

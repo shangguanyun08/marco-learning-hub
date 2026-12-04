@@ -1,7 +1,7 @@
 (() => {
-  const formIds = ['04', '05'];
+  const forms = { '04': 'TEST-04', '05': 'TEST-05', '04-retake': 'TEST-04 Retake' };
+  const formIds = Object.keys(forms);
   const questionCount = 48;
-  const duration = 30 * 60 * 1000;
   const savePrefix = 'harry-nnat-timed:zozeck-v1:';
   const letters = 'ABCDE';
   const byId = id => document.getElementById(id);
@@ -11,7 +11,6 @@
     hour: 'numeric', minute: '2-digit', timeZoneName: 'short',
   });
   const memory = new Map();
-  const clock = byId('test-clock');
   const confirm = byId('confirm');
   const resetDialog = byId('reset-dialog');
   const questionTitle = byId('question-title');
@@ -55,7 +54,7 @@
   function validatePack(value) {
     if (value?.version !== 1) throw Error('Unexpected question pack version');
     const isImage = value => typeof value === 'string' && /^data:image\/png;base64,iVBORw0KGgo[A-Za-z\d+/]+=*$/.test(value);
-    return Object.fromEntries(formIds.map(id => {
+    const tests = Object.fromEntries(['04', '05'].map(id => {
       const rows = value.forms?.[id];
       if (!Array.isArray(rows) || rows.length !== questionCount) throw Error('Missing form');
       const questions = rows.map(({ number, diagram, choices, answer }, index) => {
@@ -67,6 +66,7 @@
       });
       return [id, questions];
     }));
+    return { ...tests, '04-retake': tests['04'] };
   }
 
   function read(id) {
@@ -109,39 +109,35 @@
 
   function finishRun(id, record, now) {
     const active = record.active;
-    const endedAt = Math.min(now, active.deadline);
-    const finished = { ...active, endedAt, timedOut: now >= active.deadline };
+    const finished = { ...active, endedAt: now };
     const [next = null, ...pending] = record.pending || [];
     const updated = { ...record, active: next, pending, history: [...record.history, finished] };
     write(id, updated);
     return updated;
   }
 
-  function currentRecord(id, now = Date.now()) {
-    let record = read(id);
-    while (record.active && now >= record.active.deadline) record = finishRun(id, record, now);
-    const expired = record.pending?.filter(attempt => now >= attempt.deadline) || [];
-    if (expired.length) {
-      const history = [...record.history, ...expired.map(attempt => ({ ...attempt, endedAt: attempt.deadline, timedOut: true }))];
-      record = {
-        ...record,
-        pending: record.pending.filter(attempt => now < attempt.deadline),
-        history: history.sort((a, b) => a.endedAt - b.endedAt),
-      };
-      write(id, record);
-    }
-    return record;
+  function checksFor(attempt, index) {
+    if (attempt.practice) return attempt.checks?.[index] || [];
+    const choice = attempt.answers[index];
+    return choice ? [{ choice }] : [];
   }
 
   function score(id, completed) {
     let correct = 0;
     let wrong = 0;
+    let corrected = 0;
+    let retriesLeft = 0;
     pack[id].forEach((question, index) => {
-      const choice = completed.answers[index];
-      if (choice === question.answer) correct++;
-      else if (choice) wrong++;
+      const [first, second] = checksFor(completed, index);
+      if (!first) return;
+      if (first.choice === question.answer) correct++;
+      else {
+        wrong++;
+        if (second?.choice === question.answer) corrected++;
+        if (completed.practice && !second) retriesLeft++;
+      }
     });
-    return { correct, wrong, unanswered: questionCount - correct - wrong };
+    return { correct, wrong, corrected, retriesLeft, unanswered: questionCount - correct - wrong };
   }
 
   function activateMode(next) {
@@ -149,7 +145,6 @@
     byId('setup').hidden = next !== 'setup';
     byId('test').hidden = next !== 'test' && next !== 'review';
     byId('results').hidden = next !== 'results';
-    byId('clock-panel').hidden = next !== 'test';
   }
 
   function home() {
@@ -157,21 +152,25 @@
     const resets = [];
     const openHistory = new Set(Array.from(byId('forms').querySelectorAll('details[open]'), item => item.dataset.form));
     const cards = formIds.map(id => {
-      const { active, history } = currentRecord(id);
+      const { active, history } = read(id);
       const completed = history.findLast(attempt => !attempt.reset);
       const card = element('article', '', 'form-card');
       const summary = element('div');
-      summary.append(element('h2', `ZOZECK TEST-${id}`), element('p', '48 questions · 30 minutes'));
-      if (pack && completed) {
-        summary.append(element('p', `Last score ${score(id, completed).correct}/48 · ${formatDate.format(completed.endedAt)}`));
+      summary.append(element('h2', `ZOZECK ${forms[id]}`), element('p', `${questionCount} questions · Untimed`));
+      if (pack && (active || completed)) {
+        const displayed = active ? { ...active, practice: true } : completed;
+        const stats = score(id, displayed);
+        summary.append(element('p', `First try ${stats.correct}/${questionCount} · ${questionCount - stats.unanswered} checked`, 'card-score'));
+        if (!active) summary.append(element('p', `Finished ${formatDate.format(completed.endedAt)}`));
       }
       const actions = element('div', '', 'result-actions');
-      const begin = button(active ? 'Resume test' : completed ? 'Retake test' : 'Start test', 'button primary', () => start(id));
+      const startLabel = id === '04-retake' ? 'Start retake' : 'Start test';
+      const begin = button(active ? 'Resume test' : completed ? 'Retake test' : startLabel, 'button primary', () => start(id));
       begin.id = `begin-test-${id}`;
       begin.disabled = !pack || awaitingProgress;
       actions.append(begin);
       if (pack && completed) actions.append(button('View last score', 'button secondary', () => results(id, completed)));
-      if (pack && active) resets.push(button(`Reset TEST-${id}`, 'button secondary', () => requestReset(id, active.id)));
+      if (pack && active) resets.push(button(`Reset ${forms[id]}`, 'button secondary', () => requestReset(id, active.id)));
       card.append(summary, actions);
       if (pack && history.length) card.append(attemptHistory(id, history, openHistory.has(id)));
       return card;
@@ -190,7 +189,7 @@
       const date = formatDate.format(attempt.endedAt);
       const { correct, unanswered } = score(id, attempt);
       const outcome = attempt.reset ? `Reset · ${questionCount - unanswered} answered` :
-        `${attempt.timedOut ? 'Time ran out' : 'Finished'} · ${correct}/${questionCount}`;
+        `${attempt.timedOut ? 'Time ran out' : 'Finished'} · First try ${correct}/${questionCount}`;
       const entry = element('li');
       const view = button(outcome, 'history-attempt', () => results(id, attempt));
       view.append(element('span', date, 'history-date'));
@@ -203,20 +202,20 @@
 
   function requestReset(id, attemptId) {
     pendingReset = { id, attemptId };
-    byId('reset-title').textContent = `Reset TEST-${id}?`;
+    byId('reset-title').textContent = `Reset ${forms[id]}?`;
     resetDialog.showModal();
   }
 
   function resetAttempt() {
     if (!pendingReset) return;
     const { id, attemptId } = pendingReset;
-    const record = currentRecord(id);
+    const record = read(id);
     if (record.active?.id === attemptId) {
       const [next = null, ...pending] = record.pending || [];
       const endedAt = Date.now();
       const history = [...record.history, { ...record.active, endedAt, reset: true }];
       write(id, { ...record, active: next, pending, history, resets: { ...record.resets, [attemptId]: endedAt } });
-      byId('announcement').textContent = `TEST-${id} was reset and saved in Attempt history.`;
+      byId('announcement').textContent = `${forms[id]} was reset and saved in Attempt history.`;
     }
     resetDialog.close();
     home();
@@ -226,9 +225,12 @@
   function start(id) {
     if (!pack) return;
     const now = Date.now();
-    const record = currentRecord(id, now);
+    const record = read(id);
     if (!record.active) {
-      record.active = { id: crypto.randomUUID(), startedAt: now, deadline: now + duration, position: 0, answers: {}, flags: {} };
+      record.active = { id: crypto.randomUUID(), startedAt: now, practice: true, position: 0, answers: {}, flags: {}, checks: {} };
+      write(id, record);
+    } else if (!record.active.practice) {
+      record.active = { ...record.active, practice: true, checks: {} };
       write(id, record);
     }
     exam(id, record.active, false);
@@ -239,22 +241,20 @@
     run = attempt;
     position = reviewing ? 0 : attempt.position;
     activateMode(reviewing ? 'review' : 'test');
-    byId('test-title').textContent = reviewing ? `Review TEST-${id}` : `ZOZECK TEST-${id}`;
+    byId('test-title').textContent = reviewing ? `Review ${forms[id]}` : `ZOZECK ${forms[id]}`;
     byId('flag').hidden = reviewing;
     byId('finish').textContent = reviewing ? 'Back to score' : 'Finish & score';
-    byId('number-legend').textContent = reviewing ?
-      'Green = correct. Red = wrong. White = unanswered.' : 'Blue = answered. Gold corner = flagged.';
+    byId('number-legend').textContent = 'Green = correct. Red = missed. Blue = selected. Gold corner = flagged.';
     numberButtons = pack[id].map((_, index) => button(String(index + 1), '', () => move(index)));
     byId('number-grid').replaceChildren(...numberButtons);
     renderQuestion(false);
     byId('test').scrollIntoView({ block: 'start' });
     questionTitle.focus({ preventScroll: true });
-    tick();
   }
 
   function updateTest(action) {
     const now = Date.now();
-    const record = currentRecord(formId, now);
+    const record = read(formId);
     if (record.active?.id !== run.id) {
       const completed = record.history.find(item => item.id === run.id);
       if (completed) results(formId, completed);
@@ -270,19 +270,22 @@
     return true;
   }
 
-  function statusText(index) {
-    const choice = run.answers[index];
-    if (!choice) return 'Unanswered';
-    if (mode === 'test') return 'Answered';
-    return choice === pack[formId][index].answer ? 'Correct' : 'Wrong';
+  function questionStatus(index) {
+    const [first, second] = checksFor(run, index);
+    const answer = pack[formId][index].answer;
+    if (!first) return mode === 'test' && run.answers[index] ? ['Selected', 'answered'] : ['Unchecked', ''];
+    if (first.choice === answer) return ['Correct on first try', 'correct'];
+    if (second?.choice === answer) return ['Correct on second try', 'correct'];
+    if (second) return ['Missed both tries', 'wrong'];
+    return [mode === 'test' ? 'Second try available' : 'Missed first try', 'wrong'];
   }
 
   function renderIndicators() {
-    const answered = Object.keys(run.answers).length;
-    byId('test-progress').textContent = `${answered} of ${questionCount} answered`;
+    const stats = score(formId, run);
+    byId('test-progress').textContent = `First try ${stats.correct}/${questionCount} · ${questionCount - stats.unanswered} checked`;
     numberButtons.forEach((node, index) => {
-      const state = statusText(index);
-      node.className = state === 'Unanswered' ? '' : state.toLowerCase();
+      const [state, color] = questionStatus(index);
+      node.className = color;
       node.classList.toggle('flagged', Boolean(run.flags[index]) && mode === 'test');
       node.setAttribute('aria-current', String(index === position));
       node.setAttribute('aria-label', `Question ${index + 1} · ${state}${node.classList.contains('flagged') ? ' · Flagged' : ''}`);
@@ -290,21 +293,51 @@
     const flag = byId('flag');
     flag.setAttribute('aria-pressed', String(Boolean(run.flags[position])));
     flag.textContent = run.flags[position] ? 'Flagged · Remove' : 'Flag for later';
+    const reviewing = mode === 'review';
+    const [first, second] = checksFor(run, position);
+    const answer = pack[formId][position].answer;
+    const locked = first?.choice === answer || Boolean(second);
+    const showAnswer = reviewing || locked;
+    const selected = reviewing || locked ? (second || first)?.choice : run.answers[position];
     choiceButtons.forEach((node, index) => {
       const eliminate = eliminateButtons[index];
-      const crossedOut = mode === 'test' && Boolean((run.eliminated?.[position] || 0) & (1 << index));
-      node.setAttribute('aria-pressed', String(run.answers[position] === letters[index]));
+      const letter = letters[index];
+      const missed = letter !== answer && (first?.choice === letter || second?.choice === letter);
+      const crossedOut = !showAnswer && !missed && Boolean((run.eliminated?.[position] || 0) & (1 << index));
+      node.disabled = showAnswer || missed;
+      eliminate.hidden = showAnswer || missed;
+      node.setAttribute('aria-pressed', String(selected === letter));
       node.classList.toggle('crossed-out', crossedOut);
+      node.classList.toggle('correct', showAnswer && answer === letter);
+      node.classList.toggle('wrong', missed);
       eliminate.setAttribute('aria-pressed', String(crossedOut));
-      eliminate.setAttribute('aria-label', `Cross out choice ${letters[index]}`);
-      eliminate.title = crossedOut ? `Restore choice ${letters[index]}` : `Cross out choice ${letters[index]}`;
+      eliminate.setAttribute('aria-label', `Cross out choice ${letter}`);
+      eliminate.title = crossedOut ? `Restore choice ${letter}` : `Cross out choice ${letter}`;
     });
+    const check = byId('check-answer');
+    check.hidden = showAnswer;
+    check.disabled = !selected || selected === first?.choice;
+    check.textContent = first ? 'Check second try' : 'Check answer';
+    const feedback = byId('feedback');
+    feedback.hidden = !(first || reviewing);
+    if (reviewing && !run.practice) {
+      feedback.textContent = `Your answer ${first?.choice || '—'} · Correct answer ${answer}`;
+    } else if (reviewing) {
+      const retries = second ? ` · Second try ${second.choice}` : '';
+      feedback.textContent = `First try ${first?.choice || '—'}${retries} · Correct answer ${answer}`;
+    } else if (second) {
+      feedback.textContent = second.choice === answer ? 'Correct on your second try.' : `The correct answer is ${answer}.`;
+    } else {
+      feedback.textContent = first?.choice === answer ? 'Correct on your first try.' : 'Try once more. Pick a different picture.';
+    }
   }
 
   function markChoice(active, index, selected) {
     active.eliminated ??= {};
     const mask = active.eliminated[position] || 0;
     const choice = letters[index];
+    const [first, second] = checksFor(active, position);
+    if (second || first?.choice === pack[formId][position].answer || first?.choice === choice) return;
     const bit = 1 << index;
     if (selected) {
       active.answers[position] = choice;
@@ -336,10 +369,6 @@
       const image = element('img');
       image.src = src;
       image.alt = '';
-      choose.disabled = reviewing;
-      eliminate.hidden = reviewing;
-      choose.classList.toggle('correct', reviewing && item.answer === letter);
-      choose.classList.toggle('wrong', reviewing && run.answers[position] === letter && item.answer !== letter);
       choose.append(element('span', letter, 'choice-letter'), image);
       row.append(choose, eliminate);
       choiceButtons.push(choose);
@@ -347,10 +376,6 @@
       return row;
     });
     byId('choices').replaceChildren(...rows);
-    const feedback = byId('feedback');
-    feedback.hidden = !reviewing;
-    feedback.textContent = reviewing ?
-      `Your answer ${run.answers[position] || '—'} · Correct answer ${item.answer}` : '';
     byId('previous').disabled = position === 0;
     const next = byId('next');
     next.textContent = position < questionCount - 1 ? 'Next →' : reviewing ? 'Back to score' : 'Finish & score';
@@ -369,34 +394,41 @@
     if (mode === 'review') {
       results(formId, run);
     } else if (mode === 'test' && updateTest()) {
-      const blanks = questionCount - Object.keys(run.answers).length;
-      byId('confirm-note').textContent = blanks ?
-        `You have ${blanks} unanswered ${blanks === 1 ? 'question' : 'questions'}.` : 'All questions have an answer.';
+      const { unanswered, retriesLeft } = score(formId, run);
+      const unchecked = unanswered ? `${unanswered} unchecked ${unanswered === 1 ? 'question' : 'questions'}` : '';
+      const retries = retriesLeft ? `${retriesLeft} second ${retriesLeft === 1 ? 'try' : 'tries'} left` : '';
+      byId('confirm-note').textContent = [unchecked, retries].filter(Boolean).join(' · ') || 'You’ve used all your tries.';
       confirm.showModal();
     }
   }
 
-  function results(id, completed) {
+  function results(id, completed, focus = true) {
     if (confirm.open) confirm.close();
     formId = id;
     run = completed;
     activateMode('results');
-    const { correct, wrong, unanswered } = score(id, completed);
-    byId('results-title').textContent = `TEST-${id} ${completed.reset ? 'reset attempt' : 'score'}`;
+    const { correct, wrong, corrected, unanswered } = score(id, completed);
+    byId('results-title').textContent = `${forms[id]} ${completed.reset ? 'reset attempt' : 'score'}`;
     byId('results-note').textContent = completed.reset ? 'These answers were saved when the attempt was reset.' :
       completed.timedOut ? 'Time’s up. Your answers were submitted.' : 'Your answers were submitted.';
     byId('score-right').textContent = `${correct}/48`;
     byId('score-wrong').textContent = wrong;
+    byId('score-retry').textContent = corrected;
+    byId('retry-score-cell').hidden = !completed.practice;
     byId('score-blank').textContent = unanswered;
     byId('result-timestamp').textContent = `${completed.reset ? 'Reset' : 'Finished'} ${formatDate.format(completed.endedAt)}`;
     updateSaveReceipt();
-    byId('results-title').focus();
+    if (focus) byId('results-title').focus();
   }
 
   function containsResult(records) {
     const match = records.get(formId)?.history.find(attempt => attempt.id === run.id);
     return match?.endedAt === run.endedAt && Boolean(match.reset) === Boolean(run.reset) &&
-      Object.keys(run.answers).every(index => match.answers[index] === run.answers[index]);
+      Object.keys(run.answers).every(index => match.answers[index] === run.answers[index]) &&
+      Object.entries(run.checks || {}).every(([index, tries]) => tries.every(({ choice, at }, i) => {
+        const checked = match.checks?.[index]?.[i];
+        return checked?.choice === choice && checked.at === at;
+      }));
   }
 
   function updateSaveReceipt() {
@@ -415,17 +447,19 @@
     byId('retry-sync').hidden = !syncCode || savedOnline || syncing;
   }
 
-  function tick() {
+  byId('check-answer').addEventListener('click', () => {
     if (mode !== 'test') return;
-    const remaining = Math.max(0, Math.ceil((run.deadline - Date.now()) / 1000));
-    if (remaining === 0) {
-      updateTest();
-      return;
-    }
-    clock.classList.toggle('ending', remaining <= 60);
-    clock.textContent = `${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, '0')}`;
-  }
-
+    const at = Date.now();
+    if (updateTest(active => {
+      const selected = active.answers[position];
+      const tries = checksFor(active, position);
+      const [first, second] = tries;
+      const answer = pack[formId][position].answer;
+      if (!selected || second || first?.choice === answer || first?.choice === selected) return;
+      active.checks ??= {};
+      active.checks[position] = [...tries, { choice: selected, at }];
+    })) renderIndicators();
+  });
   byId('flag').addEventListener('click', () => {
     if (mode !== 'test') return;
     if (updateTest(active => { active.flags[position] = !active.flags[position]; })) renderIndicators();
@@ -454,8 +488,6 @@
     if (mode === 'setup') home();
     if (mode === 'test' && event.key === savePrefix + formId && updateTest()) renderIndicators();
   });
-  document.addEventListener('visibilitychange', tick);
-  setInterval(tick, 250);
 
   function restoreProgress(records) {
     let changed = false;
@@ -467,6 +499,10 @@
     if (!changed) return false;
     if (mode === 'setup') home();
     if (mode === 'test' && updateTest()) renderIndicators();
+    if (mode === 'results') {
+      const completed = read(formId).history.find(attempt => attempt.id === run.id);
+      if (completed) results(formId, completed, false);
+    }
     return true;
   }
 

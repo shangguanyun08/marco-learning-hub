@@ -5,34 +5,29 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0b4f6c">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://marco-round1-missed-mastery.alexsoton.chatgpt.site; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
-  <title>Timed NNAT mock tests | Harry’s Learning Hub</title>
-  <link rel="stylesheet" href="timed.css?v=20261203-account">
+  <title>Untimed NNAT practice | Harry’s Learning Hub</title>
+  <link rel="stylesheet" href="timed.css?v=20261203-practice">
   <script defer src="../sync.js?v=20261203-receipt"></script>
-  <script defer src="timed-online.js?v=20261203-account"></script>
-  <script defer src="timed.js?v=20261203-account"></script>
-  <script defer src="../../shared-activity-tracker.js?v=20261202-study-time" data-app-id="harry-nnat-timed-v1" data-course="Timed NNAT Mock Tests" data-subject="reasoning" data-hide-controls></script>
+  <script defer src="timed-online.js?v=20261203-practice"></script>
+  <script defer src="timed.js?v=20261203-practice"></script>
+  <script defer src="../../shared-activity-tracker.js?v=20261202-study-time" data-app-id="harry-nnat-timed-v1" data-course="NNAT Practice Tests" data-subject="reasoning" data-hide-controls></script>
 </head>
 <body>
   <header class="site-header">
     <div class="header-inner">
       <a href="../">← Harry’s NNAT</a>
       <span id="sync-status" class="sync-status" role="status"></span>
-      <div id="clock-panel" class="clock-panel" hidden>
-        <span>Time remaining</span>
-        <span id="test-clock" class="clock" role="timer" aria-label="Time remaining">30:00</span>
-      </div>
     </div>
   </header>
   <main>
     <section id="setup" aria-labelledby="page-title">
-      <h1 id="page-title">Timed NNAT mock tests</h1>
-      <p class="intro">You can skip questions, flag them, and come back before time runs out.</p>
+      <h1 id="page-title">Untimed NNAT practice</h1>
+      <p class="intro">Check each answer as you go. If you miss one, you get a second try.</p>
       <button type="button" id="sign-in-sync" class="button secondary" hidden>Sign in to sync</button>
       <p id="pack-status" role="status" class="pack-status">Loading both tests…</p>
       <button type="button" id="retry-pack" class="button secondary" hidden>Try again</button>
       <div id="forms" class="form-grid"></div>
       <div id="reset-actions" class="reset-actions" aria-label="Reset an in-progress test" hidden></div>
-      <p class="test-source">Timing based on the third-grade NNAT. <a href="https://iusd.org/about/departments/education-services/advanced-learning-and-differentiation/elementary-school" target="_blank" rel="noopener noreferrer">IUSD test information ↗</a></p>
     </section>
     <section id="test" hidden aria-label="NNAT test">
       <div class="test-heading">
@@ -42,7 +37,7 @@
       <nav class="navigator" aria-labelledby="nav-heading">
         <div class="navigator-heading">
           <h2 id="nav-heading">Question numbers</h2>
-          <p id="number-legend" class="number-legend">Blue = answered. Gold corner = flagged.</p>
+          <p id="number-legend" class="number-legend"></p>
         </div>
         <div id="number-grid" class="number-grid"></div>
       </nav>
@@ -58,7 +53,8 @@
               <legend>Answer choices</legend>
               <div id="choices" class="choices"></div>
             </fieldset>
-            <p id="feedback" class="feedback" hidden></p>
+            <p id="feedback" class="feedback" role="status" hidden></p>
+            <button type="button" id="check-answer" class="button primary" disabled>Check answer</button>
           </div>
         </div>
         <footer class="question-footer">
@@ -74,9 +70,10 @@
       <h1 id="results-title" tabindex="-1"></h1>
       <p id="results-note" class="intro"></p>
       <div class="score-grid">
-        <div><strong id="score-right"></strong><span>Correct</span></div>
-        <div><strong id="score-wrong"></strong><span>Wrong</span></div>
-        <div><strong id="score-blank"></strong><span>Unanswered</span></div>
+        <div><strong id="score-right"></strong><span>First try correct</span></div>
+        <div><strong id="score-wrong"></strong><span>First try missed</span></div>
+        <div id="retry-score-cell"><strong id="score-retry"></strong><span>Fixed on second try</span></div>
+        <div><strong id="score-blank"></strong><span>Unchecked</span></div>
       </div>
       <p id="result-timestamp"></p>
       <p id="result-save-status" role="status"></p>
