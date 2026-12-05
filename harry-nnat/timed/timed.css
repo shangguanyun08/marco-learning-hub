@@ -29,7 +29,7 @@ button { font: inherit; cursor: pointer; }
 button:disabled { cursor: default; }
 :focus-visible { outline: 3px solid #b87900; outline-offset: 3px; }
 .site-header { position: sticky; top: 0; z-index: 1; background: var(--paper); border-bottom: 1px solid var(--line); }
-.header-inner, main { padding-inline: clamp(.85rem, 2.5vw, 2.2rem); }
+.header-inner, main { max-width: 1376px; margin-inline: auto; padding-inline: clamp(.85rem, 2.5vw, 2.2rem); }
 .header-inner { min-height: 3.35rem; display: flex; align-items: center; justify-content: space-between; gap: .7rem; padding-block: .45rem; }
 .header-inner a { color: var(--navy); font-weight: 650; }
 .sync-status { margin-left: auto; color: var(--quiet); font-size: .8rem; text-align: right; }
@@ -171,38 +171,44 @@ legend { color: var(--navy); font-weight: 740; padding: 0; margin-bottom: .4rem;
 .result-actions { margin-top: .65rem; }
 dialog { max-width: min(28rem, calc(100% - 2rem)); border: 1px solid #91acba; border-radius: .8rem; padding: 1.3rem; color: var(--text); }
 dialog::backdrop { background: #082e46a1; }
-@media (min-width: 1050px) {
-  .form-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-}
 @media (min-width: 900px) {
+  .form-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .button, .number-grid button { min-height: 44px; }
   .workspace { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .diagram img { width: 100%; height: auto; max-height: min(73dvh, 52rem); }
+  .diagram img { width: 100%; height: auto; max-height: min(66svh, 35rem); }
   .choices { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .choice-row { position: relative; grid-template-columns: minmax(0, 1fr); align-items: stretch; }
   .choice { grid-template-columns: minmax(0, 1fr); align-content: start; width: 100%; }
-  .choice img { width: 100%; height: clamp(6rem, 18vh, 12rem); object-position: center; }
-  .eliminate { position: absolute; top: .35rem; right: .35rem; }
-  .mistake-card { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); align-items: start; gap: clamp(1rem, 2vw, 1.75rem); }
-  .similar-practice { margin-top: 0; }
-  .similar-board, .similar-scene, .similar-option svg { max-width: none; }
-}
-@media (min-width: 1500px) {
-  .choices { grid-template-columns: repeat(5, minmax(0, 1fr)); }
-  .mistake-card { grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr) minmax(0, 1.2fr); }
+  .choice img { width: 100%; height: clamp(6rem, 13svh, 9rem); object-position: center; }
+  .eliminate { position: absolute; top: .35rem; right: .35rem; width: 44px; height: 44px; }
+  .mistake-card {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr);
+    grid-template-areas: "source guide" "practice guide";
+    grid-template-rows: auto 1fr;
+    align-items: start;
+    gap: clamp(1rem, 2vw, 1.5rem);
+  }
   .mistake-explanation { display: contents; }
-  .mistake-source { min-width: 0; }
-  .mistake-original { width: 100%; max-height: min(65vh, 42rem); margin: .5rem 0 0; object-position: center top; }
+  .mistake-source { grid-area: source; min-width: 0; }
+  .mistake-original { width: 100%; max-height: 27rem; margin: .5rem 0 0; object-position: center top; }
+  .mistake-card .lesson-guide { grid-area: guide; }
   .mistake-card .lesson-figure { max-width: none; }
+  .mistake-card .lesson-choice { flex: 1 1 6.3rem; }
+  .mistake-card .lesson-choice img { width: 100%; height: 4.5rem; max-width: none; }
+  .similar-practice { grid-area: practice; margin-top: 0; }
+  .similar-board, .similar-scene { max-width: none; }
+  .similar-options { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .similar-option { min-height: 44px; min-width: 0; }
+  .similar-option svg { max-width: none; }
 }
-@media (min-width: 1850px) {
-  .mistake-card .lesson-steps li { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); align-items: center; gap: .85rem; }
-  .mistake-card .lesson-strip { margin-top: 0; }
+@media (min-width: 1200px) {
   .similar-practice { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); align-items: start; gap: .55rem .85rem; }
   .similar-practice > h3, .similar-practice > p { grid-column: 1 / -1; margin: 0; }
   .similar-board, .similar-scene { margin: 0; }
   .similar-options { grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0 0 .7rem; }
 }
-@media (max-width: 950px) { .number-grid { grid-template-columns: repeat(16, minmax(0, 1fr)); } }
+@media (max-width: 1199px) { .number-grid { grid-template-columns: repeat(16, minmax(0, 1fr)); } }
 @media (max-width: 640px) {
   .number-grid { grid-template-columns: repeat(12, minmax(0, 1fr)); }
   .workspace { grid-template-columns: 1fr; }

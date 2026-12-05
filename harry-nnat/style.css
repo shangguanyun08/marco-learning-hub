@@ -10,12 +10,9 @@
 .session-instructions{font-size:1rem;line-height:1.55;max-width:850px;color:var(--muted);margin:0 0 22px}
 
 @media (min-width: 900px) {
-  header, main, .results { max-width: none; }
+  header, main, .results { max-width: 1376px; }
   .practice-layout { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .main-diagram { max-height: min(73dvh, 52rem); }
+  .main-diagram { max-height: min(66svh, 35rem); }
   .picture-choices { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .picture-choices .choice img { height: clamp(5rem, 16vh, 11rem); }
-}
-@media (min-width: 1500px) {
-  .picture-choices { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .picture-choices .choice img { height: clamp(5rem, 13svh, 9rem); }
 }
