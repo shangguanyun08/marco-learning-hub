@@ -29,7 +29,7 @@ button { font: inherit; cursor: pointer; }
 button:disabled { cursor: default; }
 :focus-visible { outline: 3px solid #b87900; outline-offset: 3px; }
 .site-header { position: sticky; top: 0; z-index: 1; background: var(--paper); border-bottom: 1px solid var(--line); }
-.header-inner, main { max-width: 84rem; margin-inline: auto; padding-inline: clamp(.85rem, 3vw, 2.2rem); }
+.header-inner, main { padding-inline: clamp(.85rem, 2.5vw, 2.2rem); }
 .header-inner { min-height: 3.35rem; display: flex; align-items: center; justify-content: space-between; gap: .7rem; padding-block: .45rem; }
 .header-inner a { color: var(--navy); font-weight: 650; }
 .sync-status { margin-left: auto; color: var(--quiet); font-size: .8rem; text-align: right; }
@@ -37,7 +37,6 @@ button:disabled { cursor: default; }
 #sign-in-sync { margin-block: .5rem; }
 #result-save-status { font-weight: 700; color: var(--navy); }
 main { padding-block: clamp(1rem, 3vw, 2.25rem) 3rem; }
-#setup, #results { max-width: 53rem; }
 #test { scroll-margin-top: 4rem; }
 .intro, #result-timestamp { color: var(--quiet); }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -141,16 +140,17 @@ legend { color: var(--navy); font-weight: 740; padding: 0; margin-bottom: .4rem;
 .lesson-choice { margin: 0; display: grid; justify-items: center; gap: .4rem; min-width: 6.3rem; padding: .35rem .5rem .55rem; border: 1px solid #d5b1aa; border-radius: .5rem; background: #fffafa; }
 .lesson-choice-right { border-color: #87b291; background: #fff; }
 .lesson-choice img { height: 3.3rem; max-width: 5.5rem; object-fit: contain; image-rendering: pixelated; }
-.mistake-entry { margin-block: 1rem; justify-items: start; }
-#mistake-review { max-width: 60rem; scroll-margin-top: 4rem; }
+.mistake-entry { margin-block: 1rem; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; }
+#mistake-review { scroll-margin-top: 4rem; }
 .mistake-header { display: flex; flex-wrap: wrap; gap: .7rem 1.1rem; justify-content: space-between; align-items: flex-start; margin-bottom: 1.15rem; }
 .mistake-header p { margin: .3rem 0; }
 #mistake-progress { font-weight: 740; color: var(--navy); }
 #mistake-list { display: grid; gap: 1.45rem; }
 .mistake-card { min-width: 0; padding: clamp(.75rem, 2.5vw, 1.45rem); border: 1px solid var(--line); border-top: 4px solid var(--blue); border-radius: .9rem; background: #f6fafb; }
-.mistake-card > h2 { font-size: 1.35rem; }
+.mistake-explanation { min-width: 0; }
+.mistake-source h2 { font-size: 1.35rem; }
 .mistake-original { display: block; max-width: 100%; width: 15rem; height: 10rem; object-fit: contain; margin: .25rem auto .9rem; image-rendering: pixelated; }
-.similar-practice { margin-top: 1rem; background: #eef8f7; border: 1px solid #9abfb9; border-radius: .65rem; padding: clamp(.6rem, 1.8vw, 1.05rem); }
+.similar-practice { min-width: 0; margin-top: 1rem; background: #eef8f7; border: 1px solid #9abfb9; border-radius: .65rem; padding: clamp(.6rem, 1.8vw, 1.05rem); }
 .similar-board { display: grid; gap: .35rem; max-width: 17rem; margin: .65rem auto; }
 .similar-tile, .similar-scene { border: 1px solid #aebfca; border-radius: .36rem; background: white; }
 .similar-scene { max-width: 19rem; margin: .65rem auto; padding: .35rem; }
@@ -170,6 +170,22 @@ legend { color: var(--navy); font-weight: 740; padding: 0; margin-bottom: .4rem;
 .result-actions { margin-top: .65rem; }
 dialog { max-width: min(28rem, calc(100% - 2rem)); border: 1px solid #91acba; border-radius: .8rem; padding: 1.3rem; color: var(--text); }
 dialog::backdrop { background: #082e46a1; }
+@media (min-width: 1050px) {
+  .form-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (min-width: 1100px) {
+  .mistake-card { display: grid; grid-template-columns: minmax(0, 1.8fr) minmax(20rem, 1fr); align-items: start; gap: clamp(1rem, 2vw, 2rem); }
+  .mistake-source { display: flex; gap: 1rem; justify-content: space-between; align-items: flex-start; margin-bottom: .8rem; }
+  .mistake-original { flex: 0 1 19rem; width: min(46%, 19rem); height: clamp(10rem, 15vw, 14rem); min-width: 0; margin: 0; }
+  .similar-practice { margin-top: 0; }
+  .similar-board { max-width: clamp(17rem, 20vw, 30rem); }
+  .similar-scene { max-width: clamp(19rem, 22vw, 32rem); }
+  .similar-option svg { max-width: 7rem; }
+}
+@media (min-width: 1600px) {
+  .mistake-card .lesson-steps { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .mistake-card .lesson-steps li { display: grid; align-content: space-between; }
+}
 @media (max-width: 950px) { .number-grid { grid-template-columns: repeat(16, minmax(0, 1fr)); } }
 @media (max-width: 640px) {
   .number-grid { grid-template-columns: repeat(12, minmax(0, 1fr)); }

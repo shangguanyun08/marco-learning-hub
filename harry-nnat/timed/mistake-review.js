@@ -15,12 +15,16 @@
     const number = question.index + 1;
     const exercise = similar.puzzle(form, number);
     const card = element('article', '', 'mistake-card');
-    card.append(element('h2', `TEST-${form} · Question ${number}`));
+    const explanation = element('div', '', 'mistake-explanation');
+    const source = element('div', '', 'mistake-source');
+    source.append(element('h2', `TEST-${form} · Question ${number}`));
     const original = element('img', '', 'mistake-original');
     original.src = question.diagram;
     original.alt = `Original TEST-${form} question ${number}`;
     original.loading = 'lazy';
-    card.append(original, pictures.build(form, question, tries));
+    source.append(original);
+    explanation.append(source, pictures.build(form, question, tries));
+    card.append(explanation);
 
     const practice = element('section', '', 'similar-practice');
     practice.append(element('h3', 'Try a similar question'), element('p', exercise.prompt));
