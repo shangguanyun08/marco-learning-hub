@@ -212,7 +212,7 @@ test('one-moment practice highlights all three feedback categories and keeps its
   try {
     await settle();
     const selector = t.byId('topic');
-    assert.equal(selector.options.length, 5);
+    assert.equal(selector.options.length, 10);
     assert.match(t.byId('moment-cue').textContent, /empty swing/);
     assert.equal(t.byId('moment-illustration').getAttribute('src'), 'illustrations/empty-swing.jpg');
     assert.match(t.byId('moment-illustration').alt, /empty swing/);
@@ -247,6 +247,12 @@ test('one-moment practice highlights all three feedback categories and keeps its
     assert.match(t.byId('moment-cue').textContent, /lunchbox/);
     assert.equal(t.byId('moment-illustration').getAttribute('src'), 'illustrations/squeaky-lunchbox.jpg');
     assert.match(t.byId('moment-illustration').alt, /lunchbox/);
+    assert.equal(t.byId('first-try').hidden, true);
+    assert.equal(t.byId('draft').value, '');
+    selector.value = '9';
+    selector.dispatchEvent(new t.w.Event('change'));
+    assert.match(t.byId('moment-cue').textContent, /Snow slips from a low branch/);
+    assert.equal(t.byId('moment-illustration').getAttribute('src'), 'illustrations/snow-branch.jpg');
     assert.equal(t.byId('first-try').hidden, true);
     assert.equal(t.byId('draft').value, '');
   } finally { t.close(); }

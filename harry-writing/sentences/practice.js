@@ -46,6 +46,36 @@ const momentPrompts = [
     image: 'squeaky-lunchbox.jpg',
     alt: 'Two children look into a lunchbox while the boy lifts the lid just enough to see inside.',
   },
+  {
+    title: 'The frog leaps',
+    cue: 'A frog leaps from the pond toward a girl’s boot. Stay with the instant it jumps. What does the splash sound like, and how does she react?',
+    image: 'frog-leaps.jpg',
+    alt: 'A girl in rain boots watches a frog leap from the water beside a wooden dock.',
+  },
+  {
+    title: 'The cookie tower wobbles',
+    cue: 'Two friends have stacked cookies on a plate. Stay with the moment the tower starts wobbling. What moves first, and what does one friend do?',
+    image: 'cookie-tower.jpg',
+    alt: 'Two children watch a tall stack of cookies lean, with one hand reaching toward it.',
+  },
+  {
+    title: 'The flashlight flickers',
+    cue: 'Two friends read in a blanket fort. Stay with the instant their flashlight flickers. What changes on the page, and what does one friend do?',
+    image: 'flashlight-flickers.jpg',
+    alt: 'Two friends sit inside a blanket fort with a flashlight shining weakly over a book.',
+  },
+  {
+    title: 'The robot takes its first step',
+    cue: 'Two friends watch their cardboard robot lift one foot. Stay with that first wobbly step. What sound does it make, and how does one friend react?',
+    image: 'first-robot-step.jpg',
+    alt: 'Two children crouch on either side of a cardboard robot as it lifts one foot.',
+  },
+  {
+    title: 'Snow slips from a branch',
+    cue: 'Snow slips from a low branch above two friends. Stay with the instant it falls. What does one friend see overhead, and what does the other do?',
+    image: 'snow-branch.jpg',
+    alt: 'Two children in winter coats look up as snow tumbles from a branch toward them.',
+  },
 ];
 const prompts = momentMode ? momentPrompts.map(prompt => [prompt.title]) : earlierPrompts ? [
   ['Tom','Park','Found a lost dog'], ['Jack','Soccer field','Scored the winning goal'],
