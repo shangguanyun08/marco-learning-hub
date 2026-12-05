@@ -137,36 +137,51 @@
 
   function answerPanel(item, letter, heading, right) {
     const card = element('figure', right ? 'lesson-choice lesson-choice-right' : 'lesson-choice');
+    const caption = element('figcaption');
+    const mark = element('span', 'lesson-choice-mark', right ? '✓' : '×');
+    mark.setAttribute('aria-hidden', 'true');
+    caption.append(mark, element('span', '', `${heading} · ${letter}`));
     const img = element('img');
     img.src = item.choices[letters.indexOf(letter)];
-    img.alt = `Choice ${letter}`;
+    img.alt = '';
     img.loading = 'lazy';
-    card.append(element('figcaption', '', `${heading} ${letter}`), img);
+    card.append(caption, img);
     return card;
+  }
+
+  function compare(item, attempts) {
+    const comparison = element('div', 'lesson-comparison');
+    comparison.append(answerPanel(item, item.answer, 'Correct answer', true));
+    const misses = element('div', 'lesson-missed-choices');
+    attempts.forEach(({ choice }, index) => {
+      if (choice !== item.answer) misses.append(answerPanel(item, choice, index === 0 ? 'First try' : 'Second try', false));
+    });
+    if (misses.childElementCount) {
+      const picks = element('div', 'lesson-missed');
+      picks.append(element('p', 'lesson-missed-label', 'Harry’s wrong picks'), misses);
+      comparison.append(picks);
+    }
+    return comparison;
   }
 
   function build(form, item, attempts) {
     const [title, steps, why] = guides[form][item.index + 1];
     const size = dimensions(item.diagram);
     const guide = element('section', 'lesson-guide');
-    guide.append(element('h3', '', title));
+    const stepHeading = attempts ? 'h4' : 'h5';
+    guide.append(element(attempts ? 'h3' : 'h4', 'lesson-title', title));
     const list = element('ol', 'lesson-steps');
     steps.forEach(([refs, text], index) => {
       const step = element('li');
-      step.append(element('h4', '', `${index + 1}. ${text}`), stepPictures(form, item, size, refs));
+      step.append(element(stepHeading, '', `${index + 1}. ${text}`), stepPictures(form, item, size, refs));
       list.append(step);
     });
     const final = element('div', 'lesson-final');
-    final.append(element('h4', '', `Why ${item.answer} fits`), element('p', '', why));
-    const comparison = element('div', 'lesson-comparison');
-    attempts.forEach(({ choice }, index) => {
-      if (choice !== item.answer) comparison.append(answerPanel(item, choice, index === 0 ? 'First try' : 'Second try', false));
-    });
-    comparison.append(answerPanel(item, item.answer, 'Correct answer', true));
-    final.append(comparison);
+    final.append(element(stepHeading, '', `Why ${item.answer} fits`), element('p', '', why));
+    if (attempts) final.append(compare(item, attempts));
     guide.append(list, final);
     return guide;
   }
 
-  window.NNATPictureLessons = { has: (form, number) => Boolean(guides[form]?.[number]), build };
+  window.NNATPictureLessons = { has: (form, number) => Boolean(guides[form]?.[number]), build, compare };
 })();

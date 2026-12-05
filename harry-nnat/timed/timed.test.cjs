@@ -511,15 +511,31 @@ test('one-page mistake review includes only double misses from both tests and sa
     ['TEST-04 · Question 4', 'TEST-05 · Question 13']);
   assert.equal(page.document.querySelectorAll('.lesson-steps li').length, 6);
   assert.equal(page.document.querySelectorAll('.similar-practice').length, 2);
-  page.click('.mistake-card:first-child .similar-option:nth-child(1)');
+  const first = '.mistake-card:first-child';
+  assert.equal(page.query(`${first} .mistake-explanation h3`).textContent, 'Review the original question');
+  assert.equal(page.query(`${first} .similar-practice h3`).textContent, 'Try a new similar question');
+  assert.match(page.query(`${first} .lesson-comparison > .lesson-choice-right figcaption`).textContent, /Correct answer · B/);
+  const wrongPicks = page.document.querySelectorAll(`${first} .lesson-missed figcaption`);
+  assert.deepEqual([...wrongPicks].map(caption => caption.textContent), ['×First try · A', '×Second try · C']);
+  assert.equal(page.query(`${first} .similar-option.correct`), null);
+  const answer = page.document.defaultView.NNATSimilarPuzzles.puzzle('04', 4).answer;
+  const wrongIndex = answer === 'A' ? 2 : 1;
+  const wrongOption = `${first} .similar-option:nth-child(${wrongIndex})`;
+  page.click(wrongOption);
   page.click('.mistake-card:first-child .similar-practice .primary');
   assert.equal(page.text('mistake-progress'), '1 of 2 similar questions checked');
+  assert.equal(page.query(`${wrongOption} .similar-option-status`).textContent, '× Incorrect');
+  assert.equal(page.query(`${first} .similar-option.correct`), null);
   await until(() => page.text('sync-status') === 'Synced online');
   const reopened = await open(t, [], startTime + 5000, () => file, cloud);
   await until(() => reopened.text('sync-status') === 'Synced online');
   reopened.click('#open-mistake-review');
   assert.equal(reopened.text('mistake-progress'), '1 of 2 similar questions checked');
-  assert.equal(reopened.query('.mistake-card:first-child .similar-option:nth-child(1)').getAttribute('aria-pressed'), 'true');
+  assert.equal(reopened.query(`${wrongOption} .similar-option-status`).textContent, '× Incorrect');
+  const answerIndex = 'ABCDE'.indexOf(answer) + 1;
+  reopened.click(`${first} .similar-option:nth-child(${answerIndex})`);
+  reopened.click(`${first} .similar-practice .primary`);
+  assert.equal(reopened.query(`${first} .similar-option.correct .similar-option-status`).textContent, '✓ Correct');
 });
 
 test('every original item has three illustrated steps and a five-choice follow-up', async t => {

@@ -15,19 +15,25 @@
     const number = question.index + 1;
     const exercise = similar.puzzle(form, number);
     const card = element('article', '', 'mistake-card');
-    const explanation = element('div', '', 'mistake-explanation');
+    card.append(element('h2', `TEST-${form} · Question ${number}`));
+    const explanation = element('section', '', 'mistake-explanation');
+    const reviewTitle = element('h3', 'Review the original question', 'mistake-section-title');
+    reviewTitle.id = `original-${form}-${number}`;
+    explanation.setAttribute('aria-labelledby', reviewTitle.id);
     const source = element('div', '', 'mistake-source');
-    source.append(element('h2', `TEST-${form} · Question ${number}`));
     const original = element('img', '', 'mistake-original');
     original.src = question.diagram;
     original.alt = `Original TEST-${form} question ${number}`;
     original.loading = 'lazy';
-    source.append(original);
-    explanation.append(source, pictures.build(form, question, tries));
+    source.append(original, pictures.compare(question, tries));
+    explanation.append(reviewTitle, source, pictures.build(form, question));
     card.append(explanation);
 
     const practice = element('section', '', 'similar-practice');
-    practice.append(element('h3', 'Try a similar question'), element('p', exercise.prompt));
+    const practiceTitle = element('h3', 'Try a new similar question', 'mistake-section-title');
+    practiceTitle.id = `similar-${form}-${number}`;
+    practice.setAttribute('aria-labelledby', practiceTitle.id);
+    practice.append(practiceTitle, element('p', exercise.prompt));
     if (exercise.scene) {
       const scene = element('div', '', 'similar-scene');
       scene.append(similar.svg(exercise.scene, 'New puzzle with a missing piece'));
@@ -50,12 +56,13 @@
       const letter = letters[index];
       const choice = element('button', '', 'similar-option');
       choice.type = 'button';
-      choice.setAttribute('aria-label', `Choice ${letter}`);
       choice.setAttribute('aria-pressed', 'false');
-      choice.append(element('span', letter), similar.svg(picture, `Choice ${letter} picture`));
+      const status = element('span', '', 'similar-option-status');
+      status.setAttribute('aria-hidden', 'true');
+      choice.append(element('span', letter), similar.svg(picture, `Choice ${letter} picture`), status);
       choice.addEventListener('click', () => save(letter, exercise.answer, false));
       options.append(choice);
-      return choice;
+      return { choice, status };
     });
     const check = element('button', 'Check answer', 'button primary');
     check.type = 'button';
@@ -73,13 +80,16 @@
       const [first, second] = checked;
       const finished = first?.choice === exercise.answer || Boolean(second);
       const selected = finished ? (second || first)?.choice : record?.answers?.[entry.key];
-      buttons.forEach((button, index) => {
+      buttons.forEach(({ choice, status }, index) => {
         const letter = letters[index];
         const missed = letter !== exercise.answer && checked.some(check => check.choice === letter);
-        button.setAttribute('aria-pressed', String(selected === letter));
-        button.classList.toggle('correct', finished && letter === exercise.answer);
-        button.classList.toggle('wrong', missed);
-        button.disabled = finished || missed;
+        const correct = finished && letter === exercise.answer;
+        choice.setAttribute('aria-label', `Choice ${letter}${correct ? ', correct' : missed ? ', incorrect' : ''}`);
+        choice.setAttribute('aria-pressed', String(selected === letter));
+        choice.classList.toggle('correct', correct);
+        choice.classList.toggle('wrong', missed);
+        choice.disabled = finished || missed;
+        status.textContent = correct ? '✓ Correct' : missed ? '× Incorrect' : '';
       });
       check.hidden = finished;
       check.disabled = !selected || selected === first?.choice;
