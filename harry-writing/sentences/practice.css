@@ -31,6 +31,12 @@
 .sentence-page #history-list p{white-space:pre-wrap}
 .sentence-links{display:flex;flex-wrap:wrap;gap:14px;margin:10px 0 0;font-size:13px}
 .moment-cue{margin:12px 0 0;padding:9px 12px;border-left:3px solid #d3b378;background:#faf5e8}
+.moment-scene{display:grid;gap:12px;margin-top:12px}
+.moment-scene .moment-cue{margin:0}
+.moment-illustration{display:block;width:100%;height:auto;border-radius:9px}
+@media(min-width:700px) and (max-width:1179px){
+  .moment-scene:has(.moment-illustration:not([hidden])){grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);align-items:center}
+}
 .writing-tip{margin:2px 0 8px;color:var(--muted);font-size:14px}
 .first-try{margin-left:auto;color:var(--teal);white-space:nowrap}
 .advice-groups{list-style:none;margin:8px 0 0;padding:0}

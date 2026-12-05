@@ -6,8 +6,8 @@
   <meta name="referrer" content="no-referrer">
   <title>Better Sentence Writing · Harry’s Daily Writing</title>
   <link rel="stylesheet" href="../style.css?v=20261205-responsive">
-  <link rel="stylesheet" href="../sentences/practice.css?v=20261205-responsive">
-  <script defer src="../sentences/practice.js?v=moment-language"></script>
+  <link rel="stylesheet" href="../sentences/practice.css?v=moment-illustrations">
+  <script defer src="../sentences/practice.js?v=moment-illustrations"></script>
 </head>
 <body data-exercise="one-moment">
   <main class="shell sentence-page">
@@ -17,7 +17,10 @@
       <div class="sentence-prompt">
         <label class="sr-only" for="topic">Choose a prompt</label>
         <select id="topic"></select>
-        <p id="moment-cue" class="moment-cue"></p>
+        <div class="moment-scene">
+          <img id="moment-illustration" class="moment-illustration" width="1536" height="1024" alt="" hidden>
+          <p id="moment-cue" class="moment-cue"></p>
+        </div>
       </div>
       <div class="sentence-draft">
         <label for="draft">Write one paragraph in six sentences</label>
