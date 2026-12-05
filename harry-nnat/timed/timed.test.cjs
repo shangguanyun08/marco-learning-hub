@@ -48,6 +48,9 @@ async function open(t, initial = [], now = startTime, fetchQuestions = () => fil
   if (cloud?.state) window.sessionStorage.setItem(stateKey, cloud.state);
   window.eval(load('../sync.js'));
   window.eval(load('timed-online.js'));
+  for (const script of ['test04-lessons.js', 'test05-lessons.js', 'picture-lessons.js', 'similar-puzzles.js', 'mistake-review.js']) {
+    window.eval(load(script));
+  }
   window.eval(load('timed.js'));
   await new Promise(resolve => setImmediate(resolve));
   return {
@@ -207,7 +210,7 @@ test('the ordinary public URL loads both complete tests in a fresh browser', asy
   assert.equal(page.get('begin-test-04').disabled, false);
   assert.equal(page.get('begin-test-05').disabled, false);
   assert.equal(page.get('begin-test-04-retake').disabled, true);
-  assert.deepEqual([...page.document.querySelectorAll('.form-card h2')].map(node => node.textContent),
+  assert.deepEqual([...page.document.querySelectorAll('#forms .form-card h2')].map(node => node.textContent),
     ['ZOZECK TEST-04', 'ZOZECK TEST-04 Retake', 'ZOZECK TEST-05']);
   assert.equal(page.get('clock-panel'), null);
   assert.equal(page.query('input[type="file"]'), null);
@@ -456,4 +459,80 @@ test('a fabricated sign-in return cannot switch the browser to another history',
   assert.equal(new Map(publicPage.saved()).has(accountKey), false);
   assert.equal(publicPage.get('sign-in-sync').hidden, false);
   assert.equal(publicPage.get('begin-test-04').disabled, false);
+});
+
+test('the wrong-only button shows first-try misses, and pictures wait until the question is resolved', async t => {
+  const page = await open(t);
+  page.click('#begin-test-04');
+  const pick = (letter) => page.click(`#choices .choice-row:nth-child(${'ABCDE'.indexOf(letter) + 1}) .choice`);
+  pick('B');
+  page.click('#check-answer');
+  page.click('#next');
+  pick('A');
+  page.click('#check-answer');
+  assert.equal(page.get('picture-lesson').hidden, true);
+  pick('B');
+  page.click('#check-answer');
+  assert.equal(page.get('picture-lesson').hidden, false);
+  page.get('picture-lesson').open = true;
+  page.get('picture-lesson').dispatchEvent(new page.document.defaultView.Event('toggle'));
+  assert.equal(page.document.querySelectorAll('#picture-lesson .lesson-steps li').length, 3);
+
+  page.click('#next');
+  pick('C');
+  page.click('#check-answer');
+  page.click('#wrong-only');
+  assert.deepEqual([...page.document.querySelectorAll('#number-grid button:not([hidden])')].map(node => node.textContent), ['2', '3']);
+  page.click('#previous');
+  assert.equal(page.text('question-title'), 'Question 2 of 48');
+  page.click('#wrong-only');
+  assert.equal(page.document.querySelectorAll('#number-grid button:not([hidden])').length, 48);
+});
+
+test('one-page mistake review includes only double misses from both tests and saves follow-up checks', async t => {
+  const prefix = 'harry-nnat-timed:zozeck-v1:';
+  const run = (id, checks) => ({ id, startedAt: startTime - 3000, endedAt: startTime - 100,
+    practice: true, answers: {}, flags: {}, position: 0, checks });
+  const tries = (a, b) => [a, b].filter(Boolean).map((choice, index) => ({ choice, at: startTime - 1500 + index }));
+  const snapshots = [
+    ['04', run('04-first', { 3: tries('A', 'C'), 4: tries('A', 'B'), 8: tries('C') })],
+    ['04-retake', { ...run('04-redo', { 3: tries('A', 'C') }), questionIndices: [3] }],
+    ['05', run('05-first', { 12: tries('A', 'B'), 14: tries('D') })],
+  ].map(([form, attempt]) => [prefix + form, JSON.stringify({ active: null, history: [attempt] })]);
+  const server = progressServer();
+  const cloud = { code: '36be295cc3743097'.repeat(4), fetch: server.fetch };
+  const page = await open(t, snapshots, startTime, () => file, cloud);
+  await until(() => page.text('sync-status') === 'Synced online');
+  page.click('#open-mistake-review');
+  assert.deepEqual([...page.document.querySelectorAll('.mistake-card h2')].map(node => node.textContent),
+    ['TEST-04 · Question 4', 'TEST-05 · Question 13']);
+  assert.equal(page.document.querySelectorAll('.lesson-steps li').length, 6);
+  assert.equal(page.document.querySelectorAll('.similar-practice').length, 2);
+  page.click('.mistake-card:first-child .similar-option:nth-child(1)');
+  page.click('.mistake-card:first-child .similar-practice .primary');
+  assert.equal(page.text('mistake-progress'), '1 of 2 similar questions checked');
+  await until(() => page.text('sync-status') === 'Synced online');
+  const reopened = await open(t, [], startTime + 5000, () => file, cloud);
+  await until(() => reopened.text('sync-status') === 'Synced online');
+  reopened.click('#open-mistake-review');
+  assert.equal(reopened.text('mistake-progress'), '1 of 2 similar questions checked');
+  assert.equal(reopened.query('.mistake-card:first-child .similar-option:nth-child(1)').getAttribute('aria-pressed'), 'true');
+});
+
+test('every original item has three illustrated steps and a five-choice follow-up', async t => {
+  const page = await open(t);
+  const { NNATPictureLessons, NNATSimilarPuzzles } = page.document.defaultView;
+  const pack = JSON.parse(load('zozeck-04-05.json')).forms;
+  for (const [form, items] of Object.entries(pack)) {
+    for (const item of items) {
+      const label = `TEST-${form} question ${item.number}`;
+      const guide = NNATPictureLessons.build(form, { ...item, index: item.number - 1 }, []);
+      assert.equal(guide.querySelectorAll('.lesson-steps li').length, 3, label);
+      assert.ok([...guide.querySelectorAll('figcaption')].every(node => node.textContent), label);
+      assert.ok([...guide.querySelectorAll('.lesson-frame')].every(node => !node.style.aspectRatio.includes('NaN')), label);
+      const exercise = NNATSimilarPuzzles.puzzle(form, item.number);
+      assert.equal(exercise.choices.length, 5, label);
+      assert.equal(new Set(exercise.choices.map(choice => choice.marks)).size, 5, label);
+    }
+  }
 });

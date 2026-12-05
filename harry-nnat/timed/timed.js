@@ -1,6 +1,8 @@
 (() => {
   const forms = { '04': 'TEST-04', '04-retake': 'TEST-04 Retake', '05': 'TEST-05' };
   const formIds = Object.keys(forms);
+  const reviewId = 'mistake-review';
+  const savedIds = [...formIds, reviewId];
   const questionCount = 48;
   const savePrefix = 'harry-nnat-timed:zozeck-v1:';
   const letters = 'ABCDE';
@@ -23,6 +25,7 @@
   let run;
   let position = 0;
   let questions = [];
+  let wrongOnly = false;
   let numberButtons = [];
   let choiceButtons = [];
   let eliminateButtons = [];
@@ -37,6 +40,8 @@
   const backedUp = new Map();
   const deviceSaves = new Map();
   let awaitingProgress = false;
+  let mistakeSignature;
+  let mistakeCards = [];
 
   function element(tag, text, className) {
     const node = document.createElement(tag);
@@ -162,6 +167,72 @@
     byId('setup').hidden = next !== 'setup';
     byId('test').hidden = next !== 'test' && next !== 'review';
     byId('results').hidden = next !== 'results';
+    byId('mistake-review').hidden = next !== reviewId;
+  }
+
+  function doubleMisses() {
+    const entries = new Map();
+    for (const id of formIds) {
+      const form = id === '04-retake' ? '04' : id;
+      const { active, history, pending = [] } = read(id);
+      for (const attempt of [...history, ...pending, active]) {
+        if (!attempt?.practice || attempt.reset) continue;
+        for (const question of questionsFor(id, attempt)) {
+          const tries = checksFor(attempt, question.index);
+          const [first, second] = tries;
+          if (!second || first.choice === question.answer || second.choice === question.answer) continue;
+          const key = `${form}-${question.index + 1}`;
+          if ((entries.get(key)?.tries[1].at ?? 0) <= second.at) entries.set(key, { form, question, key, tries });
+        }
+      }
+    }
+    return [...entries.values()].sort((a, b) => a.form.localeCompare(b.form) || a.question.index - b.question.index);
+  }
+
+  function saveSimilar(key, choice, answer, check) {
+    const record = read(reviewId);
+    record.active ??= { id: 'mistake-review-v1', startedAt: 1, practice: true, position: 0, answers: {}, flags: {}, checks: {} };
+    const writeChoice = attempt => {
+      const tries = attempt.checks[key] || [];
+      const [first, second] = tries;
+      if (second || first?.choice === answer) return;
+      if (!check) {
+        if (choice !== first?.choice) attempt.answers[key] = choice;
+        return;
+      }
+      const selected = attempt.answers[key];
+      if (selected && selected !== first?.choice) attempt.checks[key] = [...tries, { choice: selected, at: Date.now() }];
+    };
+    if (online) online.track(record.active, writeChoice, Date.now());
+    else writeChoice(record.active);
+    write(reviewId, record);
+    renderMistakes();
+  }
+
+  function renderMistakes() {
+    const entries = doubleMisses();
+    const signature = JSON.stringify(entries.map(entry => [entry.key, entry.tries]));
+    if (signature !== mistakeSignature) {
+      mistakeSignature = signature;
+      mistakeCards = entries.map(entry => window.NNATMistakeReview.create(entry,
+        (choice, answer, check) => saveSimilar(entry.key, choice, answer, check)));
+      byId('mistake-list').replaceChildren(...mistakeCards.map(({ card }) => card));
+    }
+    const { active } = read(reviewId);
+    const checked = entries.filter(entry => active?.checks?.[entry.key]?.length).length;
+    byId('mistake-progress').textContent = entries.length ?
+      `${checked} of ${entries.length} similar questions checked` :
+      'Questions appear here after both tries are missed on TEST-04 or TEST-05.';
+    mistakeCards.forEach(({ update }) => update(active));
+  }
+
+  function openMistakes() {
+    if (!pack || !window.NNATMistakeReview) return;
+    activateMode(reviewId);
+    renderMistakes();
+    history.replaceState(null, '', location.pathname + location.search + '#mistake-review');
+    byId('mistake-title').focus();
+    byId('mistake-review').scrollIntoView({ block: 'start' });
   }
 
   function home() {
@@ -201,6 +272,11 @@
     byId('forms').replaceChildren(...cards);
     byId('reset-actions').replaceChildren(...resets);
     byId('reset-actions').hidden = resets.length === 0;
+    const count = pack ? doubleMisses().length : 0;
+    byId('mistake-count').textContent = count ?
+      `${count} ${count === 1 ? 'question' : 'questions'} missed twice · ${count === 1 ? 'one new puzzle' : `${count} new puzzles`}` :
+      'Revisit TEST-04 and TEST-05 questions missed twice.';
+    byId('open-mistake-review').disabled = !pack || awaitingProgress || !window.NNATMistakeReview;
   }
 
   function attemptHistory(id, history, open) {
@@ -273,6 +349,7 @@
     formId = id;
     run = attempt;
     questions = questionsFor(id, attempt);
+    wrongOnly = false;
     position = reviewing ? 0 : Math.min(attempt.position, questions.length - 1);
     activateMode(reviewing ? 'review' : 'test');
     byId('test-title').textContent = reviewing ? `Review ${forms[id]}` : `ZOZECK ${forms[id]}`;
@@ -317,11 +394,41 @@
     return [mode === 'test' ? 'Second try available' : 'Missed first try', 'wrong'];
   }
 
+  function missedOnFirstTry({ index, answer }) {
+    const [first] = checksFor(run, index);
+    return Boolean(first && first.choice !== answer);
+  }
+
+  function adjacentQuestion(step) {
+    for (let slot = position + step; slot >= 0 && slot < questions.length; slot += step) {
+      if (!wrongOnly || missedOnFirstTry(questions[slot])) return slot;
+    }
+    return -1;
+  }
+
+  function renderPictureLesson(item, available) {
+    const lesson = byId('picture-lesson');
+    const form = formId === '04-retake' ? '04' : formId;
+    lesson.hidden = !available || !window.NNATPictureLessons?.has(form, item.index + 1);
+    const identifier = `${run.id}:${item.index}`;
+    if (lesson.hidden || lesson.dataset.question !== identifier) {
+      lesson.open = false;
+      lesson.dataset.question = identifier;
+      byId('picture-lesson-body').replaceChildren();
+    }
+  }
+
   function renderIndicators() {
     const stats = score(formId, run);
     byId('test-progress').textContent = `First try ${stats.correct}/${stats.total} · ${stats.total - stats.unanswered} checked`;
+    const filter = byId('wrong-only');
+    if (!stats.wrong) wrongOnly = false;
+    filter.disabled = stats.wrong === 0;
+    filter.setAttribute('aria-pressed', String(wrongOnly));
+    filter.textContent = wrongOnly ? 'Show all' : `Wrong only (${stats.wrong})`;
     numberButtons.forEach((node, slot) => {
       const item = questions[slot];
+      node.hidden = wrongOnly && !missedOnFirstTry(item);
       const [state, color] = questionStatus(item);
       node.className = color;
       node.classList.toggle('flagged', Boolean(run.flags[item.index]) && mode === 'test');
@@ -368,6 +475,9 @@
     } else {
       feedback.textContent = first?.choice === answer ? 'Correct on your first try.' : 'Try once more. Pick a different picture.';
     }
+    renderPictureLesson(questions[position], showAnswer);
+    byId('previous').disabled = adjacentQuestion(-1) === -1;
+    byId('next').textContent = adjacentQuestion(1) !== -1 ? 'Next →' : reviewing ? 'Back to score' : 'Finish & score';
   }
 
   function markChoice(active, index, selected) {
@@ -418,9 +528,6 @@
       return row;
     });
     byId('choices').replaceChildren(...rows);
-    byId('previous').disabled = position === 0;
-    const next = byId('next');
-    next.textContent = position < questions.length - 1 ? 'Next →' : reviewing ? 'Back to score' : 'Finish & score';
     renderIndicators();
     if (focus) questionTitle.focus();
   }
@@ -508,8 +615,26 @@
     const { index } = questions[position];
     if (updateTest(active => { active.flags[index] = !active.flags[index]; })) renderIndicators();
   });
-  byId('previous').addEventListener('click', () => move(position - 1));
-  byId('next').addEventListener('click', () => position === questions.length - 1 ? finish() : move(position + 1));
+  byId('wrong-only').addEventListener('click', () => {
+    wrongOnly = !wrongOnly;
+    const slot = wrongOnly && !missedOnFirstTry(questions[position]) ? questions.findIndex(missedOnFirstTry) : position;
+    if (slot === position) renderIndicators();
+    else move(slot);
+  });
+  byId('picture-lesson').addEventListener('toggle', event => {
+    if (event.target.hidden || !event.target.open) return;
+    const body = byId('picture-lesson-body');
+    if (body.hasChildNodes()) return;
+    const item = questions[position];
+    const form = formId === '04-retake' ? '04' : formId;
+    body.append(window.NNATPictureLessons.build(form, item, checksFor(run, item.index)));
+  });
+  byId('previous').addEventListener('click', () => move(adjacentQuestion(-1)));
+  byId('next').addEventListener('click', () => {
+    const slot = adjacentQuestion(1);
+    if (slot === -1) finish();
+    else move(slot);
+  });
   byId('finish').addEventListener('click', finish);
   byId('continue').addEventListener('click', () => confirm.close());
   byId('submit').addEventListener('click', () => {
@@ -520,6 +645,12 @@
   });
   byId('review').addEventListener('click', () => exam(formId, run, true));
   byId('other-test').addEventListener('click', () => { home(); byId('page-title').scrollIntoView(); });
+  byId('open-mistake-review').addEventListener('click', openMistakes);
+  byId('close-mistake-review').addEventListener('click', () => {
+    history.replaceState(null, '', location.pathname + location.search);
+    home();
+    byId('open-mistake-review').focus();
+  });
   byId('retry-sync').addEventListener('click', () => {
     if (sync) sync.sync();
     else if (syncCode) connectProgress(syncCode, migrationCode);
@@ -528,8 +659,9 @@
   byId('reset-attempt').addEventListener('click', resetAttempt);
   resetDialog.addEventListener('close', () => { pendingReset = undefined; });
   addEventListener('storage', event => {
-    if (!formIds.some(id => event.key === savePrefix + id)) return;
+    if (!savedIds.some(id => event.key === savePrefix + id)) return;
     if (mode === 'setup') home();
+    if (mode === reviewId) renderMistakes();
     if (mode === 'test' && event.key === savePrefix + formId && updateTest()) renderIndicators();
   });
 
@@ -542,6 +674,7 @@
     }
     if (!changed) return false;
     if (mode === 'setup') home();
+    if (mode === reviewId) renderMistakes();
     if (mode === 'test' && updateTest()) renderIndicators();
     if (mode === 'results') {
       const completed = read(formId).history.find(attempt => attempt.id === run.id);
@@ -569,7 +702,7 @@
       sync = await online.connect({
         code,
         legacyCode,
-        records: () => formIds.map(id => [id, read(id)]),
+        records: () => savedIds.map(id => [id, read(id)]),
         restore: restoreProgress,
         onStatus: status,
         onConfirmed(records) {
@@ -619,7 +752,8 @@
       if (!response.ok) throw Error('Question pack unavailable');
       pack = validatePack(await response.json());
       packStatus.textContent = '';
-      home();
+      if (location.hash === '#mistake-review') openMistakes();
+      else home();
     } catch {
       packStatus.textContent = 'The questions could not load. Try again.';
       packStatus.classList.add('error');
@@ -633,10 +767,10 @@
     backup = await online?.openBackup();
     let savedCode, savedLegacy;
     if (backup) {
-      const [code, legacy, ...snapshots] = await Promise.all(['account-code', 'sync-code', ...formIds].map(key => backup.read(key)));
+      const [code, legacy, ...snapshots] = await Promise.all(['account-code', 'sync-code', ...savedIds].map(key => backup.read(key)));
       savedCode = code;
       savedLegacy = legacy;
-      formIds.forEach((id, index) => {
+      savedIds.forEach((id, index) => {
         const snapshot = snapshots[index];
         const current = read(id);
         if (snapshot) {

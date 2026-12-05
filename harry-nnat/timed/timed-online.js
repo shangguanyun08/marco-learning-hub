@@ -1,5 +1,5 @@
 (() => {
-  const ids = ['04', '04-retake', '05'];
+  const ids = ['04', '04-retake', '05', 'mistake-review'];
   const groups = ['answers', 'flags', 'eliminated'];
   const prefix = 'harry-nnat-timed:zozeck-v1:';
   const codePattern = /^[A-Fa-f0-9]{64}$/;
