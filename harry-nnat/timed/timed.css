@@ -149,12 +149,13 @@ legend { color: var(--navy); font-weight: 740; padding: 0; margin-bottom: .4rem;
 .mistake-card { min-width: 0; padding: clamp(.75rem, 2.5vw, 1.45rem); border: 1px solid var(--line); border-top: 4px solid var(--blue); border-radius: .9rem; background: #f6fafb; }
 .mistake-explanation { min-width: 0; }
 .mistake-source h2 { font-size: 1.35rem; }
-.mistake-original { display: block; max-width: 100%; width: 15rem; height: 10rem; object-fit: contain; margin: .25rem auto .9rem; image-rendering: pixelated; }
+.mistake-original { display: block; width: min(100%, 34rem); height: auto; max-height: 22rem; object-fit: contain; margin: .4rem auto 1rem; image-rendering: pixelated; }
 .similar-practice { min-width: 0; margin-top: 1rem; background: #eef8f7; border: 1px solid #9abfb9; border-radius: .65rem; padding: clamp(.6rem, 1.8vw, 1.05rem); }
 .similar-board { display: grid; gap: .35rem; max-width: 17rem; margin: .65rem auto; }
 .similar-tile, .similar-scene { border: 1px solid #aebfca; border-radius: .36rem; background: white; }
 .similar-scene { max-width: 19rem; margin: .65rem auto; padding: .35rem; }
 .similar-practice svg { display: block; width: 100%; height: auto; }
+.similar-controls { min-width: 0; }
 .similar-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(5.4rem, 1fr)); gap: .45rem; margin: .7rem 0; }
 .similar-option { display: grid; gap: .3rem; justify-items: center; padding: .25rem; border: 1px solid #a7bac4; border-radius: .48rem; background: white; color: var(--navy); font-weight: 750; }
 .similar-option svg { max-width: 5.3rem; }
@@ -173,18 +174,33 @@ dialog::backdrop { background: #082e46a1; }
 @media (min-width: 1050px) {
   .form-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
-@media (min-width: 1100px) {
-  .mistake-card { display: grid; grid-template-columns: minmax(0, 1.8fr) minmax(20rem, 1fr); align-items: start; gap: clamp(1rem, 2vw, 2rem); }
-  .mistake-source { display: flex; gap: 1rem; justify-content: space-between; align-items: flex-start; margin-bottom: .8rem; }
-  .mistake-original { flex: 0 1 19rem; width: min(46%, 19rem); height: clamp(10rem, 15vw, 14rem); min-width: 0; margin: 0; }
+@media (min-width: 900px) {
+  .workspace { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .diagram img { width: 100%; height: auto; max-height: min(73dvh, 52rem); }
+  .choices { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .choice-row { position: relative; grid-template-columns: minmax(0, 1fr); align-items: stretch; }
+  .choice { grid-template-columns: minmax(0, 1fr); align-content: start; width: 100%; }
+  .choice img { width: 100%; height: clamp(6rem, 18vh, 12rem); object-position: center; }
+  .eliminate { position: absolute; top: .35rem; right: .35rem; }
+  .mistake-card { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); align-items: start; gap: clamp(1rem, 2vw, 1.75rem); }
   .similar-practice { margin-top: 0; }
-  .similar-board { max-width: clamp(17rem, 20vw, 30rem); }
-  .similar-scene { max-width: clamp(19rem, 22vw, 32rem); }
-  .similar-option svg { max-width: 7rem; }
+  .similar-board, .similar-scene, .similar-option svg { max-width: none; }
 }
-@media (min-width: 1600px) {
-  .mistake-card .lesson-steps { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .mistake-card .lesson-steps li { display: grid; align-content: space-between; }
+@media (min-width: 1500px) {
+  .choices { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .mistake-card { grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr) minmax(0, 1.2fr); }
+  .mistake-explanation { display: contents; }
+  .mistake-source { min-width: 0; }
+  .mistake-original { width: 100%; max-height: min(65vh, 42rem); margin: .5rem 0 0; object-position: center top; }
+  .mistake-card .lesson-figure { max-width: none; }
+}
+@media (min-width: 1850px) {
+  .mistake-card .lesson-steps li { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); align-items: center; gap: .85rem; }
+  .mistake-card .lesson-strip { margin-top: 0; }
+  .similar-practice { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); align-items: start; gap: .55rem .85rem; }
+  .similar-practice > h3, .similar-practice > p { grid-column: 1 / -1; margin: 0; }
+  .similar-board, .similar-scene { margin: 0; }
+  .similar-options { grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0 0 .7rem; }
 }
 @media (max-width: 950px) { .number-grid { grid-template-columns: repeat(16, minmax(0, 1fr)); } }
 @media (max-width: 640px) {

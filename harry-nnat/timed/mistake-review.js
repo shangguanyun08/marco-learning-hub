@@ -63,7 +63,9 @@
     check.addEventListener('click', () => save(null, exercise.answer, true));
     const feedback = element('p', '', 'similar-feedback');
     feedback.setAttribute('role', 'status');
-    practice.append(options, check, feedback);
+    const controls = element('div', '', 'similar-controls');
+    controls.append(options, check, feedback);
+    practice.append(controls);
     card.append(practice);
 
     function update(record) {
