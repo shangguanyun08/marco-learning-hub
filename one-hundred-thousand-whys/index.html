@@ -122,7 +122,7 @@
     .clear:hover { background: var(--accent-light); }
     .toolbar-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
     .text-size { position: relative; }
-    .text-size > summary, .reorder-button {
+    .text-size > summary, .reorder-button, .picks-button {
       display: flex;
       align-items: center;
       gap: 9px;
@@ -138,7 +138,9 @@
       cursor: pointer;
       list-style: none;
     }
-    .reorder-button:hover, .text-size > summary:hover { background: var(--accent-light); }
+    .reorder-button:hover, .text-size > summary:hover, .picks-button:hover { background: var(--accent-light); }
+    .picks-button { border-color: #86b1a6; color: var(--accent); font-size: .875rem; }
+    .picks-button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent); color: var(--white); }
     .text-size > summary::-webkit-details-marker { display: none; }
     .text-size > summary::marker { content: ""; }
     .text-size > summary::after {
@@ -567,6 +569,7 @@
           <option value="volume-18">Plants · 植物</option>
         </select>
         <div class="toolbar-actions">
+          <button type="button" class="picks-button" id="harry-picks" aria-pressed="false">Harry’s top 20</button>
           <div class="languages" role="group" aria-label="Display language">
             <button type="button" data-language="both" aria-pressed="true">Both</button>
             <button type="button" data-language="zh" aria-pressed="false" lang="zh-Hans">中文</button>
@@ -4835,6 +4838,7 @@
     const search = document.querySelector("#search");
     const clear = document.querySelector("#clear");
     const volumeSelect = document.querySelector("#volume-select");
+    const picksButton = document.querySelector("#harry-picks");
     const volumeLinks = Array.from(document.querySelectorAll(".volume-link"));
     const languageButtons = Array.from(document.querySelectorAll(".languages button"));
     const status = document.querySelector("#result-count");
@@ -4852,6 +4856,13 @@
       }))
     }));
     const number = new Intl.NumberFormat("en");
+    const harryPicks = new Set([
+      "q-0117", "q-0228", "q-0250", "q-0542", "q-0661", // Dreams, auroras, lava, digital flowers, and a salamander
+      "q-0713", "q-0928", "q-0963", "q-1063", "q-1082", // Ants, dinosaur brains, Gastornis, flying fish, and otters
+      "q-1125", "q-1799", "q-2147", "q-2229", "q-2303", // Tsunamis, light-up shoes, Sun measurements, fractals, and Mars
+      "q-2308", "q-2353", "q-2819", "q-3316", "q-3382", // Enceladus, black holes, scattered light, flytraps, and living stones
+    ]);
+    let showHarryPicks = new URLSearchParams(location.search).get("picks") === "harry";
     let selectedVolume = "";
     let searchFrame = 0;
 
@@ -4867,7 +4878,8 @@
         for (const chapter of volume.chapters) {
           let inChapter = 0;
           for (const question of chapter.questions) {
-            const matches = terms.every(term => question.text.includes(term));
+            const matches = (!showHarryPicks || harryPicks.has(question.element.id))
+              && terms.every(term => question.text.includes(term));
             question.element.hidden = !matches;
             if (matches) inChapter++;
           }
@@ -4879,7 +4891,8 @@
         total += count;
       }
       const label = number.format(total);
-      status.firstChild.textContent = label + (total === 1 ? " heading · " : " headings · ");
+      const unit = showHarryPicks ? "pick" : "heading";
+      status.firstChild.textContent = label + " " + unit + (total === 1 ? " · " : "s · ");
       status.querySelector("span").textContent = label + " 条";
       empty.hidden = total !== 0;
       clear.hidden = search.value.length === 0;
@@ -4905,6 +4918,29 @@
       });
     }
     volumeSelect.addEventListener("change", () => chooseVolume(volumeSelect.value));
+
+    function setHarryPicks(enabled) {
+      showHarryPicks = enabled;
+      picksButton.setAttribute("aria-pressed", String(enabled));
+      if (location.protocol === "file:") return;
+      const url = new URL(location.href);
+      if (enabled) url.searchParams.set("picks", "harry");
+      else url.searchParams.delete("picks");
+      history.replaceState(history.state, "", url);
+    }
+
+    picksButton.setAttribute("aria-pressed", String(showHarryPicks));
+    if (showHarryPicks) applyFilters();
+    picksButton.addEventListener("click", () => {
+      setHarryPicks(!showHarryPicks);
+      if (showHarryPicks) {
+        search.value = "";
+        chooseVolume("");
+      } else {
+        applyFilters();
+      }
+    });
+
     search.addEventListener("input", () => {
       cancelAnimationFrame(searchFrame);
       searchFrame = requestAnimationFrame(applyFilters);
@@ -5285,7 +5321,7 @@
     connectButton.addEventListener("click", () => {
       if (!active) return;
       const state = crypto.randomUUID();
-      if (!write(pairingKey, JSON.stringify({ state, id: active.id, draft: active.draft || defaultQuestion }))) {
+      if (!write(pairingKey, JSON.stringify({ state, id: active.id, draft: active.draft || defaultQuestion, harryPicks: showHarryPicks }))) {
         active.error = "Allow browser session storage to connect the chat.";
         updateControls(active);
         return;
@@ -5307,6 +5343,10 @@
         write(pairingKey, null);
         session = token;
         write(sessionKey, session);
+        if (pairing.harryPicks && !showHarryPicks) {
+          setHarryPicks(true);
+          applyFilters();
+        }
         const details = row.querySelector("details.reading");
         details.open = true;
         row.scrollIntoView({ block: "start" });
