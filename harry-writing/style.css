@@ -7,7 +7,7 @@ button{cursor:pointer}
 button:disabled{cursor:wait;opacity:.65}
 a{color:var(--teal);text-underline-offset:4px}
 button:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid #cb8d34;outline-offset:4px}
-.shell{max-width:1120px;margin:auto;padding:24px 28px 40px}
+.shell{width:calc(100% - 64px);margin:auto;padding:24px 0 40px}
 .topbar{display:flex;justify-content:space-between;gap:16px;align-items:center;font-size:12px;letter-spacing:.08em;margin-bottom:28px}
 .topbar a{font-size:14px;letter-spacing:0}
 .hero{padding-bottom:24px}
@@ -24,7 +24,7 @@ h1{font:500 clamp(30px,4vw,42px)/1.2 'Literata',Georgia,serif;margin:0;letter-sp
 .parts h2{font-size:14px;margin:16px 0 0}
 .parts>p{font-size:12px;color:var(--muted);margin:4px 0 14px}
 .part-list{display:grid;grid-template-columns:repeat(4,1fr);gap:7px}
-.part-list button{border:1px solid var(--line);background:var(--paper);border-radius:7px;height:38px;color:var(--ink);font-size:14px}
+.part-list button{border:1px solid var(--line);background:var(--paper);border-radius:7px;min-height:44px;color:var(--ink);font-size:14px}
 .part-list button.active{outline:2px solid var(--teal);outline-offset:1px;font-weight:700}
 .small{font-size:12px;line-height:1.6;color:var(--muted)}
 
@@ -40,7 +40,7 @@ h1{font:500 clamp(30px,4vw,42px)/1.2 'Literata',Georgia,serif;margin:0;letter-sp
 .original p{font:500 22px/1.6 'Literata',Georgia,serif;margin:0;overflow-wrap:anywhere}
 .rewrite label{font-size:19px;font-weight:700}
 .rewrite-heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px}
-.rewrite-heading .quiet{font-size:12px;padding:6px 10px;min-height:36px;white-space:nowrap}
+.rewrite-heading .quiet{font-size:12px;padding:6px 10px;white-space:nowrap}
 
 textarea{display:block;margin-top:12px;width:100%;resize:vertical;min-height:160px;border:1px solid #9bb8b0;background:#fff;border-radius:9px;padding:16px;color:var(--ink);line-height:1.65;font-size:20px}
 textarea:focus{outline:2px solid #297d73;outline-offset:2px}
@@ -61,7 +61,7 @@ summary{font-size:13px;font-weight:700;cursor:pointer}#history-list article{bord
 .story-panel details{color:var(--muted)}
 
 button:hover{filter:brightness(.96)}[hidden]{display:none!important}
-@media(max-width:740px){.shell{padding:18px 18px 32px}
+@media(max-width:740px){.shell{width:calc(100% - 36px);padding:18px 0 32px}
 .topbar{margin-bottom:24px}
 
 .workspace{grid-template-columns:1fr;gap:18px}
@@ -69,7 +69,6 @@ button:hover{filter:brightness(.96)}[hidden]{display:none!important}
 .parts h2{display:inline-block;margin:0 10px 8px 0}
 .parts>p{display:inline-block}
 .part-list{grid-template-columns:repeat(9,1fr)}
-.part-list button{height:36px}
 
 .editor{padding:23px 20px}
 .original p{font-size:20px}

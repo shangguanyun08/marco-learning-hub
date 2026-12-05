@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="no-referrer">
   <title>Sentence Practice · Harry’s Daily Writing</title>
-  <link rel="stylesheet" href="../style.css">
-  <link rel="stylesheet" href="practice.css?v=highlighted-language">
+  <link rel="stylesheet" href="../style.css?v=20261205-responsive">
+  <link rel="stylesheet" href="practice.css?v=20261205-responsive">
   <script defer src="practice.js?v=clarity-first"></script>
   <script defer src="../../shared-activity-tracker.js?v=20261202-study-time" data-app-id="harry-writing-sentences-v1" data-course="Sentence Practice" data-subject="writing"></script>
 </head>
@@ -14,23 +14,29 @@
   <main class="shell sentence-page">
     <nav class="topbar"><a href="../practice/">← Harry’s Daily Writing</a><a href="../picture-prompts/">Picture Prompts</a></nav>
     <header class="hero"><h1>Sentence Practice</h1><p id="archive-label" hidden>Earlier attempts</p></header>
-    <section class="editor rewrite" aria-label="Sentence practice">
-      <label class="sr-only" for="topic">Story prompt</label>
-      <select id="topic"></select>
-      <label for="draft">Write four sentences</label>
-      <textarea id="draft" rows="4" maxlength="1000"></textarea>
-      <div class="actions">
-        <button id="score" type="button" class="primary" aria-controls="feedback" disabled>AI grading &amp; 5/5 example</button>
-        <button id="connect" type="button" class="quiet" hidden>Connect AI</button>
+    <section class="editor rewrite sentence-workspace" aria-label="Sentence practice">
+      <div class="sentence-prompt">
+        <label class="sr-only" for="topic">Story prompt</label>
+        <select id="topic"></select>
       </div>
-      <p id="status" class="small" role="status" hidden></p>
-      <section id="feedback" class="feedback" aria-labelledby="feedback-title" aria-live="polite" hidden>
-        <header class="score-heading"><h2 id="feedback-title">Score &amp; suggestion</h2><strong id="score-value"></strong></header>
-        <div id="language" hidden><h3>Language use</h3><ul id="language-list" class="next-steps"></ul></div>
-        <div id="example" hidden><h3>5/5 example</h3><p id="example-text"></p></div>
-      </section>
-      <details id="history" hidden><summary id="history-title">Saved attempts</summary><div id="history-list"></div></details>
-      <p id="empty-history" class="small" hidden>No earlier writing for this prompt.</p>
+      <div class="sentence-draft">
+        <label for="draft">Write four sentences</label>
+        <textarea id="draft" rows="4" maxlength="1000"></textarea>
+        <div class="actions">
+          <button id="score" type="button" class="primary" aria-controls="feedback" disabled>AI grading &amp; 5/5 example</button>
+          <button id="connect" type="button" class="quiet" hidden>Connect AI</button>
+        </div>
+        <p id="status" class="small" role="status" hidden></p>
+      </div>
+      <div class="sentence-review">
+        <section id="feedback" class="feedback" aria-labelledby="feedback-title" aria-live="polite" hidden>
+          <header class="score-heading"><h2 id="feedback-title">Score &amp; suggestion</h2><strong id="score-value"></strong></header>
+          <div id="language" hidden><h3>Language use</h3><ul id="language-list" class="next-steps"></ul></div>
+          <div id="example" hidden><h3>5/5 example</h3><p id="example-text"></p></div>
+        </section>
+        <details id="history" hidden><summary id="history-title">Saved attempts</summary><div id="history-list"></div></details>
+        <p id="empty-history" class="small" hidden>No earlier writing for this prompt.</p>
+      </div>
     </section>
     <footer class="sentence-links">
       <a id="archive-link" href="?set=archive">Earlier attempts</a>
