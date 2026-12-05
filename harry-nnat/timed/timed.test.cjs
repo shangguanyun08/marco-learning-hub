@@ -170,9 +170,11 @@ test('reset asks first and archives the selected attempt alongside earlier score
   const active = { id: 'current', startedAt: startTime, deadline: startTime + 30 * 60 * 1000, position: 2, answers: { 0: 'A' }, flags: { 2: true } };
   const first = JSON.stringify({ active, history: [olderScore] });
   const other = JSON.stringify({ active: { ...active, id: 'other' }, history: [] });
-  const page = await open(t, [[prefix + '04', first], [prefix + '05', other]]);
+  const retake = JSON.stringify({ active: { ...active, id: 'retake', position: 0, questionIndices: [0, 2] }, history: [] });
+  const page = await open(t, [[prefix + '04', first], [prefix + '04-retake', retake], [prefix + '05', other]]);
   assert.ok(page.get('forms').nextElementSibling === page.get('reset-actions'));
-  assert.equal(page.get('reset-actions').children.length, 2);
+  assert.deepEqual([...page.get('reset-actions').children].map(node => node.textContent), ['Reset TEST-04', 'Reset TEST-05']);
+  assert.equal(page.text('begin-test-04-retake'), 'Resume test');
   page.click('#reset-actions button:first-child');
   assert.equal(page.get('reset-dialog').open, true);
   assert.equal(page.text('reset-title'), 'Reset TEST-04?');
@@ -186,6 +188,7 @@ test('reset asks first and archives the selected attempt alongside earlier score
     resets: { current: startTime },
   });
   assert.equal(saved.get(prefix + '05'), other);
+  assert.equal(saved.get(prefix + '04-retake'), retake);
   assert.equal(page.text('begin-test-04'), 'Retake test');
   assert.equal(page.text('begin-test-05'), 'Resume test');
   assert.equal(page.get('reset-actions').children.length, 1);

@@ -264,7 +264,7 @@
       begin.disabled = !pack || awaitingProgress || (retake && !pool?.length);
       actions.append(begin);
       if (pack && completed) actions.append(button('View last score', 'button secondary', () => results(id, completed)));
-      if (pack && active) resets.push(button(`Reset ${forms[id]}`, 'button secondary', () => requestReset(id, active.id)));
+      if (pack && active && !retake) resets.push(button(`Reset ${forms[id]}`, 'button secondary', () => requestReset(id, active.id)));
       card.append(summary, actions);
       if (pack && history.length) card.append(attemptHistory(id, history, openHistory.has(id)));
       return card;
