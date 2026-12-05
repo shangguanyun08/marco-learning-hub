@@ -16,11 +16,36 @@ remove(sessionStorage, 'sentence-return-set');
 const earlierPrompts = !momentMode && params.get('set') === 'previous';
 const archived = !momentMode && (earlierPrompts || params.get('set') === 'archive');
 const momentPrompts = [
-  { title: 'The empty swing moves', cue: 'Two friends are alone at the playground when an empty swing starts moving. Stay with that instant. What do they hear, and what does one friend do?' },
-  { title: 'The kite slips away', cue: 'A gust pulls a kite string from a boy’s hand. Stay with the instant it slips. What does the string feel like, and what does he do next?' },
-  { title: 'The paper boat gets stuck', cue: 'A paper boat catches on a twig in a puddle. Stay with the moment two friends try to free it. What moves first, and how does one friend react?' },
-  { title: 'The last shot', cue: 'The ball rolls toward the goal just as the game is about to end. Stay with those few seconds. What does the player notice, and what does the crowd do?' },
-  { title: 'The lunchbox squeaks', cue: 'A girl sits down for lunch and hears a squeak from her brother’s lunchbox. Stay with the instant he lifts the lid. What peeks out, and how do they react?' },
+  {
+    title: 'The empty swing moves',
+    cue: 'Two friends are alone at the playground when an empty swing starts moving. Stay with that instant. What do they hear, and what does one friend do?',
+    image: 'empty-swing.jpg',
+    alt: 'Two friends stop and stare at an empty swing with its seat tipped forward.',
+  },
+  {
+    title: 'The kite slips away',
+    cue: 'A gust pulls a kite string from a boy’s hand. Stay with the instant it slips. What does the string feel like, and what does he do next?',
+    image: 'kite-string.jpg',
+    alt: 'A boy reaches for the loose string of a kite blowing away over the grass.',
+  },
+  {
+    title: 'The paper boat gets stuck',
+    cue: 'A paper boat catches on a twig in a puddle. Stay with the moment two friends try to free it. What moves first, and how does one friend react?',
+    image: 'paper-boat.jpg',
+    alt: 'Two friends crouch beside a puddle while one reaches toward a paper boat caught on a twig.',
+  },
+  {
+    title: 'The last shot',
+    cue: 'The ball rolls toward the goal just as the game is about to end. Stay with those few seconds. What does the player notice, and what does the crowd do?',
+    image: 'last-shot.jpg',
+    alt: 'A soccer player watches the ball roll toward the goal while spectators watch from behind.',
+  },
+  {
+    title: 'The lunchbox squeaks',
+    cue: 'A girl sits down for lunch and hears a squeak from her brother’s lunchbox. Stay with the instant he lifts the lid. What peeks out, and how do they react?',
+    image: 'squeaky-lunchbox.jpg',
+    alt: 'Two children look into a lunchbox while the boy lifts the lid just enough to see inside.',
+  },
 ];
 const prompts = momentMode ? momentPrompts.map(prompt => [prompt.title]) : earlierPrompts ? [
   ['Tom','Park','Found a lost dog'], ['Jack','Soccer field','Scored the winning goal'],
@@ -236,11 +261,20 @@ function render() {
 }
 function select() {
   const n = currentPrompt();
-  if (momentMode) byId('moment-cue').textContent = momentPrompts[n].cue;
+  if (momentMode) renderMomentPrompt(momentPrompts[n]);
   draft.value = read(localStorage, draftKey(n)) ?? draftFrom(rows(n).at(-1));
   byId('history').open = archived;
   note('');
   render();
+}
+
+function renderMomentPrompt(prompt) {
+  byId('moment-cue').textContent = prompt.cue;
+  const illustration = byId('moment-illustration');
+  if (!illustration) return;
+  illustration.alt = prompt.alt;
+  illustration.src = 'illustrations/' + prompt.image;
+  illustration.hidden = false;
 }
 
 prompts.forEach((prompt, i) => topic.add(new Option(prompt.join(earlierPrompts ? ' · ' : ' → '), i)));
